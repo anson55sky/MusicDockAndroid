@@ -338,6 +338,7 @@ object LocalApiServer {
             path.startsWith("/api/track/") -> handleTrack(out, path.removePrefix("/api/track/"))
             path.startsWith("/api/lyrics/") -> handleLyrics(out, path.removePrefix("/api/lyrics/"))
             path.startsWith("/api/preview/") -> handlePreview(req, out, path.removePrefix("/api/preview/"))
+            path.startsWith("/api/artwork/") -> handleArtwork(out, path.removePrefix("/api/artwork/"))
 
             // ---- 下载 ----
             path == "/api/downloads" && req.method == "POST" -> handleEnqueue(req, out)
@@ -565,6 +566,57 @@ object LocalApiServer {
                 }
             }
         }
+    }
+
+    /**
+     * GET /api/artwork/{uid}
+     *
+     * 同源封面代理（上游 v2.1.1 新增）：2.0 液态玻璃封面球用 WebGL 把封面当纹理，
+     * 跨域图片会污染 canvas，所以走本地服务转发成同源。
+     * 网易云搜索结果是 240y240 缩略图，这里先尝试换 900y900 大图（要 Referer），
+     * 失败再退回原始 URL（https 化）。
+     */
+    private fun handleArtwork(out: OutputStream, encodedUid: String) {
+        val uid = urlDecodePath(encodedUid)
+        val track = app.search.get(uid)
+        if (track == null) {
+            sendJson(out, 404, linkedMapOf("detail" to "搜索结果已过期，请重新搜索"))
+            return
+        }
+        var url = track.coverUrl
+        if (url.isEmpty()) {
+            sendJson(out, 404, linkedMapOf("detail" to "暂无封面"))
+            return
+        }
+
+        val data = runBlocking {
+            var bytes = ByteArray(0)
+            if (track.source == "netease" && url.contains("param=240y240")) {
+                val large = url.replace("param=240y240", "param=900y900")
+                    .replaceFirst("http://", "https://")
+                bytes = CoverService.fetchImage(large, 4_000L, "https://music.163.com/")
+                url = url.replaceFirst("http://", "https://")
+            }
+            if (bytes.isEmpty()) bytes = CoverService.fetchImage(url, 6_000L)
+            bytes
+        }
+
+        if (data.isEmpty()) {
+            sendJson(out, 404, linkedMapOf("detail" to "暂无封面"))
+            return
+        }
+
+        val ext = CoverService.coverExtension(data)
+        writeStatus(
+            out, 200, linkedMapOf(
+                "Content-Type" to CoverService.coverMime(ext),
+                "Content-Length" to data.size.toString(),
+                "Cache-Control" to "private, max-age=3600",
+                "X-Content-Type-Options" to "nosniff",
+            )
+        )
+        out.write(data)
+        out.flush()
     }
 
     private fun handleEnqueue(req: Request, out: OutputStream) {
@@ -1047,6 +1099,8 @@ object LocalApiServer {
             name.endsWith(".js") -> "application/javascript; charset=utf-8"
             name.endsWith(".css") -> "text/css; charset=utf-8"
             name.endsWith(".svg") -> "image/svg+xml"
+            name.endsWith(".mp3") -> "audio/mpeg"
+            name.endsWith(".lrc") -> "text/plain; charset=utf-8"
             else -> "application/octet-stream"
         }
         writeStatus(

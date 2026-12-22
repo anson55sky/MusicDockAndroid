@@ -3,12 +3,15 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/)
 
-上游 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 的 Android 移植版。
+上游 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 的 Android 移植版，基线同步到 **v2.1.1**（含 2.0 液态玻璃播放器）。
 
 > 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可。
 
-**方案 C1**：Kotlin 重写后端 + WebView 保留原前端。前端 3343 行代码**一行未改**，
+**方案 C1**：Kotlin 重写后端 + WebView 保留原前端。前端代码**一行未改**（v2.1.1 共 14 个文件原样打入 assets），
 因为它本来就是浏览器应用，而且上游已经做了移动端适配（`styles.css` 里有 1080/820/560 三个断点）。
+
+> 上游自 v2.1.1 起在 `mobile/` 里也带了一个原生 Android 轻量测试版（Java，原生 UI，未发安装包）。
+> 本项目与它不是一回事：这里是完整的 Web 前端移植，功能与桌面版一致（11 音源 / 下载队列 / 曲库 / 歌单 / 歌词封面）。
 
 ---
 
@@ -24,7 +27,8 @@
 | 标签写入 | ✅ | mutagen → jaudiotagger（有降级兜底） |
 | 落盘 | ✅ | MediaStore，Android 10+ 走 RELATIVE_PATH，26–28 走 DATA |
 | 曲库 | ✅ | SQLiteOpenHelper（原项目本就是裸 SQL，未用 Room） |
-| 本地 HTTP 服务 | ✅ | 25 个路由，手写 HTTP/1.1，含 SSE 与 Range |
+| 本地 HTTP 服务 | ✅ | 26 个路由，手写 HTTP/1.1，含 SSE 与 Range |
+| 同源封面代理 | ✅ | `/api/artwork/{uid}`，网易云 900x900 大图（v2.1.1 新增） |
 | WebView 宿主 | ✅ | 全屏加载 `127.0.0.1:8765` |
 | 前台服务 | ✅ | 防 Doze 杀进程，带进度通知 |
 | 歌单导入 | ✅ | 网易云 / 酷我 / QQ 三种公开歌单链接 |
@@ -111,34 +115,36 @@ MusicDockAndroid/
 | `sources/` 11 个适配器 + `mirrors` | ✅ |
 | `search` / `download` / `tagging` / `cover` / `lyrics` / `library` | ✅ |
 | `playlist`（网易云 / 酷我 / QQ） | ✅ |
-| `api`（25 个路由） | ✅ |
+| `api`（26 个路由，含 v2.1.1 的 `/api/artwork`） | ✅ |
 | `cli` | ✅ 等价物为 `MusicDockApp` + `DownloadService` |
 
 ## 构建状态
 
 已在本机用 **JDK 17 + Android SDK 34 + Gradle 8.7** 完整构建通过，**零警告**：
 
-| 产物 | 大小 | 签名 |
-|---|---|---|
-| `app-debug.apk` | 4.4 MB | debug |
-| `app-release.apk` | 3.4 MB | v2 scheme，有效 |
+| 产物 | 版本 | 大小 | 签名 |
+|---|---|---|---|
+| `app-debug.apk` | 2.1.1（versionCode 2） | 5.6 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease
 ```
 
 首次编译一次性报了 11 个错误（嵌套注释、命名遮蔽、JVM 签名冲突等），
-已全部修复并记录在 `docs/PORTING_NOTES.md` 第十节。
+已全部修复并记录在 `docs/PORTING_NOTES.md` 第十节；v2.1.1 同步改动见第十二节。
 
 ## 已知限制
 
-1. **真机验证情况**：已在 Android 真机上实测通过——界面加载、聚合搜索、试听、下载、曲库、本地播放均可用；
-   个别音源的封面/时长字段依赖源站返回，可能显示不全。
-2. **release 复用 debug 签名**：自用侧载没问题，但不能上架、不能覆盖安装别人的包。
-3. **jaudiotagger 的 awt 依赖**：已改用 `AndroidArtwork` 绕开（见 `PORTING_NOTES` 10.4），
+1. **真机验证情况**：v1.0.0 已在 Android 真机上实测通过——界面加载、聚合搜索、试听、下载、曲库、本地播放均可用；
+   v2.1.1 的前端/后端差异只做了静态验收，需装到手机确认液态玻璃界面与封面球。
+2. **v1.0.0 → v2.1.1 不能覆盖安装**：v1 的 debug 签名密钥随构建缓存一起被清掉了，
+   v2.1.1 换了新密钥，装之前要先卸载旧版（已下载到手机里的音频文件不受影响，曲库记录会清空）。
+   从 v2.1.1 起 keystore 已固定进工程（`debug.keystore`），后续版本可以正常覆盖升级。
+3. **release 复用 debug 签名**：自用侧载没问题，但不能上架、不能覆盖安装别人的包。
+4. **jaudiotagger 的 awt 依赖**：已改用 `AndroidArtwork` 绕开（见 `PORTING_NOTES` 10.4），
    但 dex 里仍残留 `java/awt` 符号（jaudiotagger 整包打入所致），只要不调用
    `StandardArtwork` 就不会触发。
-4. **曲库 `exists` 判断宽松**：文件被外部删除时，前端不会立即提示「已失效」。
+5. **曲库 `exists` 判断宽松**：文件被外部删除时，前端不会立即提示「已失效」。
 
 ---
 

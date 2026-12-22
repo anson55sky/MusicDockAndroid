@@ -416,3 +416,44 @@ GRADLE_OPTS="-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=62015 \
 统一入口：`./build-local.sh assembleDebug`
 
 > 这些目录都在 `.gitignore` 里，不会进版本库。换机器时删掉重装即可。
+
+
+---
+
+## 十二、v2.1.1 同步（2026-12-22）
+
+上游 v1.0.1 → v2.1.1 跨了 2.0 大改版（液态玻璃播放器 + Rust 桌面版 + 官方移动端测试版）。
+真正要移植的后端改动很少，前端是整体替换。
+
+### 12.1 前端（整体替换，14 个文件，原样拷贝）
+
+| 文件 | 说明 |
+|---|---|
+| `index.html` / `app.js` / `styles.css` | 2.0 改版，入口脚本拆分 |
+| `glass.css` / `liquid.js` | 液态玻璃主题 + WebGL 封面球着色器 |
+| `player.js` / `rows.js` / `lyrics.js` / `accounts.js` | 播放器 / 列表行 / 歌词 / 账号弹窗 |
+| `sleeve.svg` / `tide.svg` / `tide.lrc` / `tide.mp3` | 示例曲目「潮汐来信」资源（mp3 约 1.2 MB） |
+| `favicon.svg` | 未变 |
+
+注意：v2.1.1 的 index.html 改成**相对路径** `static/...`、`api/...`（v1.0.1 是 `/static/...`）。
+页面根路径是 `/`，相对路径仍解析到 `/static/...`，路由无需改。
+
+### 12.2 后端（上游 api.py 仅 2 处改动）
+
+1. **新增 `GET /api/artwork/{uid}`**（`handleArtwork`）：
+   2.0 封面球用 WebGL 把封面当纹理，跨域图会污染 canvas，所以走本地同源代理。
+   网易云搜索结果图是 `param=240y240` 缩略图，先尝试换 `param=900y900` 大图
+   （带 `Referer: https://music.163.com/`，4s 超时），失败再退回原 URL（https 化，6s）。
+   响应带 `Cache-Control: private, max-age=3600` 与 `X-Content-Type-Options: nosniff`。
+   `CoverService.fetchImage` 增加可选 `referer` 参数以支持这一点。
+2. **曲库歌词旁挂 `.lrc` 的编码回退**（utf-8-sig → gb18030）：
+   Android 版没有「读旁挂 .lrc」路径（歌词走内嵌标签 + 在线匹配），**不适用，未移植**。
+
+### 12.3 其它适配
+
+- `serveAsset` 补 `.mp3`（audio/mpeg）与 `.lrc`（text/plain）MIME，否则 `<audio src="static/tide.mp3">` 不可用。
+- `noCompress` 增加 `mp3` / `lrc`。
+- WebView 打开 `setSupportMultipleWindows(true)` 并实现 `onCreateWindow`：
+  `accounts.js` 的「官网扫码」用 `window.open` 打开平台官网，没有这个回调点击无反应（交给系统浏览器）。
+- 版本号：`Config.VERSION` → `2.1.1`，`versionName` → `2.1.1-android`，`versionCode` → `2`。
+- 启动自检新增 `/static/glass.css` 探测。

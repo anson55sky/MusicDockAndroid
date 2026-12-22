@@ -211,7 +211,7 @@ Python（上游 `musicdock/`）→ Kotlin（本工程 `app/src/main/java/com/rui
 
 ### `api.py` → `web/LocalApiServer.kt` 🔴
 
-25 个 FastAPI 路由 → `route()` 里的 `when` 分支：
+26 个 FastAPI 路由 → `route()` 里的 `when` 分支：
 
 | 路由 | Kotlin 处理函数 |
 |---|---|
@@ -224,6 +224,7 @@ Python（上游 `musicdock/`）→ Kotlin（本工程 `app/src/main/java/com/rui
 | `GET /api/track/{uid}` | `handleTrack(...)` |
 | `GET /api/lyrics/{uid}` | `handleLyrics(...)` |
 | `GET /api/preview/{uid}` | `handlePreview(...)` |
+| `GET /api/artwork/{uid}` | `handleArtwork(out, uid)`（v2.1.1 新增） |
 | `POST /api/downloads` | `handleEnqueue(req, out)` |
 | `GET /api/downloads` | 内联 `app.downloads.snapshot()` |
 | `DELETE /api/downloads/{id}` | `handleCancelDownload(out, id)` |

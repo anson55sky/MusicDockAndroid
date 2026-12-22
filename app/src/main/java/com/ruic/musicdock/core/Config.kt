@@ -17,7 +17,7 @@ object Config {
 
     const val APP_NAME = "MusicDock"
     const val APP_CN = "音乐坞"
-    const val VERSION = "1.0.0"
+    const val VERSION = "2.1.1"
 
     /** 本地服务端口。与上游一致，前端写死的相对路径才能直接工作。 */
     const val LOCAL_PORT = 8765

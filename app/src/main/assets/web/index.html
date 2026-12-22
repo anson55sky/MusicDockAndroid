@@ -4,10 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
-  <title>音乐坞 MusicDock · 本地音乐工作站</title>
-  <meta name="description" content="多音源音乐搜索与无损下载工作台，本地优先，无需登录。">
-  <link rel="stylesheet" href="/static/styles.css">
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>音乐坞 MusicDock · 音乐播放器</title>
+  <meta name="description" content="同步歌词、在线听歌与本地曲库。">
+  <link rel="stylesheet" href="static/styles.css">
+  <link rel="stylesheet" href="static/glass.css">
+  <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <canvas id="ambient" aria-hidden="true"></canvas>
@@ -32,11 +33,19 @@
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.6 4M20 5v6h-6"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M3 12h18M8 8h1m6 8h1"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14M19 5 8 12l11 7z" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M5 5l11 7-11 7z" fill="currentColor"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M3 12V9q0-3 3-3h14l-3-3m0 6 3-3M21 12v3q0 3-3 3H4l3-3m0 6-3-3"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6c10 0 8 12 18 12l-3-3m0 6 3-3M3 18q4 0 7-4m4-5q2-3 7-3l-3-3m0 6 3-3"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v10q0 2-2 2h-5l-5 4v-4H5q-2 0-2-2V6q0-2 2-2zM7 9h10M7 13h6"/></symbol>
   </svg>
 
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="#search" data-view="search" aria-label="音乐坞首页">
+      <a class="brand" href="#now" data-view="now" aria-label="音乐坞首页">
         <span class="brand-mark" aria-hidden="true">
           <span></span><span></span><span></span><span></span>
         </span>
@@ -47,12 +56,13 @@
       </a>
 
       <nav class="tabs" aria-label="主导航">
-        <button class="tab is-active" data-view="search" type="button">搜索</button>
-        <button class="tab" data-view="library" type="button">曲库</button>
-        <button class="tab" data-view="settings" type="button">设置</button>
+        <button class="tab is-active" data-view="now" type="button"><svg><use href="#i-wave"/></svg>正在播放</button>
+        <button class="tab" data-view="search" type="button"><svg><use href="#i-search"/></svg>搜索</button>
+        <button class="tab" data-view="library" type="button"><svg><use href="#i-music"/></svg>曲库</button>
       </nav>
 
       <div class="top-actions">
+        <button class="icon-btn" data-view="settings" type="button" title="设置" aria-label="设置"><svg><use href="#i-settings"/></svg></button>
         <button class="icon-btn queue-btn" id="queueBtn" type="button" aria-label="下载队列">
           <svg><use href="#i-queue"/></svg>
           <span class="queue-count" id="queueCount" hidden>0</span>
@@ -60,25 +70,23 @@
         <button class="icon-btn" id="folderBtn" type="button" aria-label="打开下载目录" title="打开下载目录">
           <svg><use href="#i-folder"/></svg>
         </button>
+        <button class="icon-btn login-btn" id="accountsBtn" aria-label="扫码登录" title="扫码登录"><svg><use href="#i-scan"/></svg><span>扫码登录</span></button>
       </div>
     </header>
 
     <main class="main">
-      <section class="view" id="view-search" aria-labelledby="searchTitle">
-        <div class="hero">
-          <div class="hero-copy">
-            <h1 id="searchTitle">把想听的，<br>留在本地。</h1>
-            <p>多音源同时搜索，无损优先，无需登录。下完自动写标签、配歌词、归档。</p>
-          </div>
-          <aside class="source-board" aria-label="音源状态">
-            <div class="board-head">
-              <span>音源状态</span>
-              <span class="mono" id="sourceSummary">待命</span>
-            </div>
-            <ul class="board-list" id="sourceBoard"></ul>
-          </aside>
+      <section class="view stage" id="view-now" aria-label="正在播放">
+        <div class="orb" id="orb">
+          <img id="orbCover" alt="" draggable="false">
         </div>
+        <div class="verses">
+          <div class="lyric-scroll" id="verses" tabindex="0" aria-label="滚动歌词"></div>
+          <button id="lyricFollow" class="btn btn-ghost" hidden>回到当前行</button>
+        </div>
+      </section>
 
+      <section class="view" id="view-search" aria-labelledby="searchTitle" hidden>
+        <h1 id="searchTitle" class="sr-only">搜索</h1>
         <form class="search-panel" id="searchForm" role="search">
           <div class="search-field">
             <svg class="search-ico" aria-hidden="true"><use href="#i-search"/></svg>
@@ -99,7 +107,10 @@
         </form>
 
         <div class="filter-row">
-          <div class="source-filter" id="sourceFilter"></div>
+          <details class="source-board">
+            <summary>音源 <span class="mono" id="sourceSummary">待命</span></summary>
+            <div class="sources-pop"><div class="source-filter" id="sourceFilter"></div><ul class="board-list" id="sourceBoard"></ul></div>
+          </details>
           <button class="text-btn" id="playlistBtn" type="button">
             <svg><use href="#i-list"/></svg>导入歌单
           </button>
@@ -109,11 +120,7 @@
 
         <div class="results is-empty" id="results">
           <div class="blank-state" id="blankState">
-            <div class="blank-art" aria-hidden="true">
-              <span style="--h:34%"></span><span style="--h:62%"></span><span style="--h:48%"></span><span style="--h:86%"></span><span style="--h:54%"></span><span style="--h:72%"></span><span style="--h:38%"></span><span style="--h:64%"></span><span style="--h:46%"></span><span style="--h:78%"></span><span style="--h:52%"></span><span style="--h:68%"></span>
-            </div>
-            <h2>从一首歌开始</h2>
-            <p>试试这些：</p>
+            <h2>试试听这些</h2>
             <div class="suggestions" id="suggestions">
               <button type="button" data-q="晴天 周杰伦">晴天 · 周杰伦</button>
               <button type="button" data-q="五月天 温柔">温柔 · 五月天</button>
@@ -135,6 +142,8 @@
               <svg><use href="#i-search"/></svg>
               <input id="libraryFilter" type="search" placeholder="筛选曲库" aria-label="筛选曲库">
             </div>
+            <button class="btn btn-ghost" id="localBtn" type="button" title="同时选择音频和同名 LRC 歌词"><svg><use href="#i-plus"/></svg>播放文件</button>
+            <input id="localFiles" type="file" multiple accept="audio/*,.flac,.m4a,.ogg,.wav,.mp3,.lrc" hidden>
             <button class="btn btn-ghost" id="libraryFolderBtn" type="button">
               <svg><use href="#i-folder"/></svg>打开目录
             </button>
@@ -194,7 +203,7 @@
 
           <aside class="settings-aside">
             <h2>音源与边界</h2>
-            <p>只访问各平台公开可访问的接口，不登录、不携带账号 Cookie、不破解 DRM、不绕过付费墙。没有公开音源的曲目会明确失败。</p>
+            <p>登录状态保留在各平台的官方页面。音乐坞的搜索、试听和下载只使用公开音源，不读取登录凭据。</p>
             <ul class="source-notes" id="sourceNotes"></ul>
             <p class="fine">本项目仅供个人学习与研究。音乐版权归各权利方所有，请支持正版。</p>
           </aside>
@@ -202,10 +211,6 @@
       </section>
     </main>
 
-    <footer class="footer">
-      <span>MusicDock · 本地优先的音乐工作站</span>
-      <span class="fine">仅聚合公开接口，请支持正版音乐</span>
-    </footer>
   </div>
 
   <div class="selection-bar" id="selectionBar" hidden>
@@ -260,28 +265,45 @@
   </div>
 
   <div class="player" id="player" hidden>
-    <img class="player-cover" id="playerCover" alt="">
-    <div class="player-meta">
-      <strong>
-        <span class="eq" id="playerEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <span id="playerTitle">未在播放</span>
-      </strong>
-      <span id="playerArtist"></span>
+    <button class="track-link" data-view="now" title="查看播放页" type="button">
+      <img class="player-cover" id="playerCover" alt="">
+      <span class="player-meta">
+        <strong><span class="eq" id="playerEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="playerTitle"></span></strong>
+        <span id="playerArtist"></span>
+      </span>
+    </button>
+    <div class="transport">
+      <div class="controls">
+        <button class="icon-btn" id="modeBtn" title="列表循环" aria-label="列表循环"><svg><use href="#i-loop"/></svg></button>
+        <button class="icon-btn skip" id="prevBtn" aria-label="上一首" title="上一首"><svg><use href="#i-prev"/></svg></button>
+        <button class="player-play" id="playerToggle" type="button" aria-label="播放"><svg><use href="#i-play"/></svg></button>
+        <button class="icon-btn skip" id="nextBtn" aria-label="下一首" title="下一首"><svg><use href="#i-next"/></svg></button>
+        <button class="icon-btn" id="playList" title="播放列表" aria-label="播放列表"><svg><use href="#i-list"/></svg></button>
+      </div>
+      <div class="player-progress">
+        <span class="mono" id="playerNow">0:00</span>
+        <input type="range" id="playerSeek" min="0" max="1000" value="0" aria-label="播放进度">
+        <span class="mono" id="playerTotal">0:00</span>
+      </div>
     </div>
-    <button class="player-play" id="playerToggle" type="button" aria-label="播放/暂停"><svg><use href="#i-play"/></svg></button>
-    <div class="player-progress">
-      <span class="mono" id="playerNow">0:00</span>
-      <input type="range" id="playerSeek" min="0" max="1000" value="0" aria-label="播放进度">
-      <span class="mono" id="playerTotal">0:00</span>
+    <div class="player-tools">
+      <span class="player-badge" id="playerBadge"></span>
+      <button class="icon-btn" id="playerDownload" aria-label="下载当前歌曲" title="下载当前歌曲"><svg><use href="#i-download"/></svg></button>
+      <button class="icon-btn" id="playerLyrics" type="button" aria-label="浮动歌词" title="浮动歌词"><svg><use href="#i-note"/></svg></button>
+      <button class="icon-btn" id="muteBtn" aria-label="静音" title="静音"><svg><use href="#i-sound"/></svg></button>
+      <input type="range" id="volume" min="0" max="100" value="80" aria-label="音量">
+      <button class="icon-btn" id="playerClose" type="button" aria-label="关闭播放器" title="关闭播放器"><svg><use href="#i-close"/></svg></button>
     </div>
-    <span class="player-badge" id="playerBadge">试听</span>
-    <button class="icon-btn" id="playerLyrics" type="button" aria-label="显示歌词" title="歌词"><svg><use href="#i-list"/></svg></button>
-    <button class="icon-btn" id="playerClose" type="button" aria-label="关闭播放器"><svg><use href="#i-close"/></svg></button>
     <audio id="audio" preload="metadata"></audio>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="/static/app.js" defer></script>
+  <script src="static/liquid.js" defer></script>
+  <script src="static/lyrics.js" defer></script>
+  <script src="static/accounts.js" defer></script>
+  <script src="static/player.js" defer></script>
+  <script src="static/rows.js" defer></script>
+  <script src="static/app.js" defer></script>
 </body>
 </html>

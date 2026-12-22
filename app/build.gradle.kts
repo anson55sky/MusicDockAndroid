@@ -11,11 +11,23 @@ android {
         applicationId = "com.ruic.musicdock"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0-android"
+        versionCode = 2
+        versionName = "2.1.1-android"
 
         // 本地服务端口。与原项目保持一致，前端代码里写死的相对路径才能直接工作。
         buildConfigField("int", "LOCAL_PORT", "8765")
+    }
+
+    signingConfigs {
+        // 固定使用工程内自带的 debug keystore（密码 android，别名 androiddebugkey）。
+        // 不固定的话，keystore 在 ANDROID_USER_HOME 里，清理构建缓存后重建会换密钥，
+        // 新包就装不上旧包（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -52,7 +64,7 @@ android {
 
     // 前端资源是无构建步骤的原生文件，不要压缩，否则 WebView 里可能出现异常
     androidResources {
-        noCompress += listOf("html", "js", "css", "svg")
+        noCompress += listOf("html", "js", "css", "svg", "mp3", "lrc")
     }
 
     packaging {

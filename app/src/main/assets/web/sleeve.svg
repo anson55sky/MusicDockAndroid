@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="night" x1="0" y1="1" x2=".75" y2="0">
+      <stop stop-color="#0d162b"/><stop offset=".65" stop-color="#283753"/><stop offset="1" stop-color="#526e8c"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".44" cy=".45" r=".53">
+      <stop stop-color="#f5ab6c"/><stop offset=".37" stop-color="#fbd7a3"/>
+      <stop offset=".58" stop-color="#d8efff"/><stop offset=".74" stop-color="#83a7da"/>
+      <stop offset=".86" stop-color="#243046"/><stop offset=".94" stop-color="#db9961"/>
+      <stop offset="1" stop-color="#ffede4"/>
+    </radialGradient>
+    <pattern id="marks" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.24" fill="#0a1620" opacity=".43"/></pattern>
+  </defs>
+  <path d="M0 0h400v400H0z" fill="url(#night)"/>
+  <circle cx="205" cy="197" r="147" fill="url(#sun)" stroke="#c5d7ef" stroke-width="1.5"/>
+  <path d="M0 0h400v400H0z" fill="url(#marks)"/>
+  <g fill="none" stroke="#e6f1ff" opacity=".66" transform="rotate(-29 200 200)">
+    <ellipse cx="200" cy="200" rx="245" ry="59"/>
+    <ellipse cx="200" cy="200" rx="236" ry="51"/>
+    <circle cx="30" cy="242" r="4" fill="white"/>
+  </g>
+  <path d="M164 187v29m16-53v81m18-67v49m18-74v96m18-60v29" stroke="#172337" stroke-width="9" stroke-linecap="round"/>
+</svg>

@@ -2,10 +2,13 @@ package com.ruic.musicdock
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -236,10 +239,13 @@ class MainActivity : AppCompatActivity() {
         sb.appendLine("/static/styles.css → $css")
         if (!css.startsWith("200")) allOk = false
 
-        // 4) 脚本
+        // 4) 脚本（2.0 前端拆成多个文件，顺手抽查液态玻璃样式表）
         val js = probe(client, "${baseUrl}static/app.js")
         sb.appendLine("/static/app.js → $js")
         if (!js.startsWith("200")) allOk = false
+        val glass = probe(client, "${baseUrl}static/glass.css")
+        sb.appendLine("/static/glass.css → $glass")
+        if (!glass.startsWith("200")) allOk = false
 
         sb.appendLine()
         sb.appendLine("--- 其它 ---")
@@ -311,6 +317,8 @@ class MainActivity : AppCompatActivity() {
         settings.allowContentAccess = false
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
+        // 2.0 前端的「官网扫码」用 window.open 打开平台官网，需要多窗口回调才能接住
+        settings.setSupportMultipleWindows(true)
         // 本地服务是明文 HTTP，放行混合内容，避免部分 WebView 直接拒绝
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
@@ -319,6 +327,30 @@ class MainActivity : AppCompatActivity() {
                 if (loadingBar.visibility == View.VISIBLE) {
                     loadingBar.text = "正在加载… $newProgress%\n$baseUrl"
                 }
+            }
+
+            // 前端 accounts.js 在无 bridge 时 window.open(url, "_blank")：
+            // WebView 没有多窗口，交给系统浏览器打开（返回 false 时点击无反应）。
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message,
+            ): Boolean {
+                val temp = WebView(this@MainActivity)
+                temp.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                        val url = request.url?.toString() ?: return true
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                        return true
+                    }
+                }
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                transport.webView = temp
+                resultMsg.sendToTarget()
+                return true
             }
         }
 

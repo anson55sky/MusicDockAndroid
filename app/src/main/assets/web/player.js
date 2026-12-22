@@ -1,0 +1,419 @@
+const sampleTrack = {
+  kind: "sample", uid: "sample:tide", title: "潮汐来信", album: "听海手记",
+  artist_text: "MusicDock", cover_url: "static/tide.svg", duration: 60
+};
+const deck = { list: [], index: 0, mode: 0, followTimer: null, files: [], pendingSeek: null, epoch: 0 };
+const modes = ["列表循环", "单曲循环", "随机播放"];
+const LYRICS_POS_KEY = "musicdock.lyrics.pos";
+
+function showLyricMessage(text) {
+  $("#lyricsText").textContent = text;
+  $("#verses").replaceChildren(el("p", { class:"lyric-message", text }));
+}
+
+function centerLine(animate = true) {
+  const scroll = $("#verses");
+  const line = scroll.querySelector(".current") || scroll.querySelector(".verse");
+  if (!line || deck.followTimer || state.lyrics.lines[0]?.time == null || !scroll.clientHeight) return;
+  const top = line.offsetTop - (scroll.clientHeight - line.offsetHeight) / 2;
+  scroll.scrollTo({top, behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant"});
+}
+
+function followLyrics() {
+  clearTimeout(deck.followTimer);
+  deck.followTimer = null;
+  $("#lyricFollow").hidden = true;
+  centerLine();
+}
+
+function browseLyrics() {
+  if (state.lyrics.lines[0]?.time == null) return;
+  clearTimeout(deck.followTimer);
+  $("#lyricFollow").hidden = false;
+  deck.followTimer = setTimeout(followLyrics, 4500);
+}
+
+function seekTime(time) {
+  const audio = $("#audio");
+  if (audio.readyState) {
+    audio.currentTime = Number.isFinite(audio.duration) ? Math.min(time, audio.duration) : time;
+  } else deck.pendingSeek = time;
+  clearTimeout(deck.followTimer);
+  deck.followTimer = null;
+  $("#lyricFollow").hidden = true;
+  syncLyrics(time, true);
+}
+
+function renderLyrics(lines) {
+  const scroll = $("#verses");
+  scroll.classList.toggle("untimed", lines[0]?.time === null);
+  scroll.replaceChildren(...lines.map(({time, text}) => {
+    if (time === null) return el("p", {class: "verse", text});
+    return el("button", {class: "verse", type: "button", text, title: fmtDuration(time),
+      onclick: () => seekTime(time)});
+  }));
+  scroll.scrollTop = 0;
+  syncLyrics($("#audio").currentTime || 0, true);
+  centerLine(false);
+}
+
+async function loadLyrics(embedded = "") {
+  const track = state.playing;
+  const token = ++state.lyrics.token;
+  state.lyrics.lines = [];
+  state.lyrics.active = -1;
+  followLyrics();
+  $("#verses").classList.remove("untimed");
+  showLyricMessage("正在加载歌词…");
+  try {
+    let data;
+    if (track.kind === "sample") data = { lrc: await (await fetch("static/tide.lrc")).text() };
+    else if (track.kind === "file") {
+      const bytes = track.lyricUrl ? new Uint8Array(await (await fetch(track.lyricUrl)).arrayBuffer())
+        : track.lyricFile ? new Uint8Array(await track.lyricFile.arrayBuffer()) : null;
+      let lrc = bytes ? new TextDecoder().decode(bytes) : "";
+      if (lrc.includes("\uFFFD")) lrc = new TextDecoder("gb18030").decode(bytes);
+      data = {lrc:lrc || embedded};
+    } else data = await api(track.kind === "library" ? `api/library/${track.id}/lyrics` :
+      `api/lyrics/${encodeURIComponent(track.uid)}`);
+    if (token !== state.lyrics.token) return;
+    const lines = lyricRows(data);
+    state.lyrics.lines = lines;
+    if (!lines.length) {
+      showLyricMessage(track.kind === "file" ? "选取音频时可同时选中同名 .lrc 歌词" : "这首歌暂时没有歌词");
+      return;
+    }
+    renderLyrics(lines);
+  } catch {
+    if (token === state.lyrics.token) showLyricMessage("歌词加载失败");
+  }
+}
+
+function syncLyrics(time, force = false) {
+  const {lines, active} = state.lyrics;
+  if (!lines.length) return;
+  if (lines[0].time === null) {
+    $("#lyricsText").textContent = lines[0].text;
+    return;
+  }
+  const index = lineAt(lines, time);
+  if (!force && index === active) return;
+  const rows = $("#verses").children;
+  rows[active]?.classList.remove("current");
+  rows[index]?.classList.add("current");
+  state.lyrics.active = index;
+  $("#lyricsText").textContent = lines[index]?.text || state.playing.title;
+  centerLine();
+}
+
+function toggleLyrics() {
+  const target = $("#lyricsFloat");
+  target.hidden = !target.hidden;
+  $("#playerLyrics").classList.toggle("is-on", !target.hidden);
+  if (!target.hidden) clampLyricsPosition();
+}
+
+function playTrack(track) {
+  const list = visibleResults().map(item => ({ ...item, kind: "preview" }));
+  startList(list, list.findIndex(x => x.uid === track.uid));
+}
+
+function playLibraryItem(item) {
+  const list = filteredLibrary().filter(x => x.exists !== false)
+    .map(x => ({...x, kind: "library", uid: "library:" + x.id}));
+  startList(list, list.findIndex(x => x.id === item.id));
+}
+
+function startList(list, index = 0, autoplay = true) {
+  if (!list[index]) return toast("找不到文件", "请检查歌曲位置是否发生了变化。", "error");
+  deck.list = list;
+  for (const url of deck.files) URL.revokeObjectURL(url);
+  deck.files = [];
+  loadSong(index, autoplay);
+  if (autoplay) switchView("now");
+}
+
+function songLabel(track) {
+  if (track.kind === "sample") return "随乐诗";
+  if (track.kind === "preview") return sourceMeta(track.source).short + " · 试听";
+  return track.quality === "flac" ? "本地无损" : "本地";
+}
+
+function showTitle(track) {
+  $("#playerTitle").textContent = track.title;
+  $("#playerArtist").textContent = [track.artist_text, track.album].filter(Boolean).join(" · ");
+  $(".track-link").title = [track.title,track.artist_text,track.album].filter(Boolean).join(" · ");
+  $("#orbCover").alt = (track.album || track.title) + " 专辑封面";
+  document.title = track.title + " · " + track.artist_text + " — 音乐坞";
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({title: track.title, artist: track.artist_text, album: track.album});
+  }
+}
+
+function setArtwork(url, backup = "") {
+  const orb = $("#orbCover");
+  const thumb = $("#playerCover");
+  // A fresh loader on each change prevents a late response replacing the new song.
+  const next = new Image();
+  if (setArtwork.pending) {
+    setArtwork.pending.onload = setArtwork.pending.onerror = null;
+    setArtwork.pending.removeAttribute("src");
+  }
+  setArtwork.pending = next;
+  next.onload = () => {
+    if (next !== setArtwork.pending) return;
+    setArtwork.pending = null;
+    orb.src = thumb.src = next.src;
+    $("#orb").classList.toggle("has-texture", Boolean(uploadCover?.(next)));
+  };
+  next.onerror = () => {
+    if (next !== setArtwork.pending) return;
+    if (backup) setArtwork(backup);
+    else if (url !== "static/sleeve.svg") setArtwork("static/sleeve.svg");
+  };
+  next.src = url;
+}
+
+function loadSong(index, autoplay = true) {
+  const track = deck.list[index];
+  if (!track) return;
+  const audio = $("#audio");
+  audio.pause();
+  deck.index = index;
+  deck.pendingSeek = null;
+  state.playing = track;
+  $("#player").hidden = false;
+  document.body.classList.add("player-open");
+  // 只保留正在播放的内嵌封面和歌词，切歌后释放旧数据，重播时按需重读。
+  const epoch = ++deck.epoch;
+  if (track.kind === "file" && window.musicDock) {
+    window.musicDock.tags(track.file).then(tags => {
+      if (deck.epoch !== epoch || track !== state.playing) return;
+      const {art, lrc, ...metadata} = tags;
+      Object.assign(track, metadata);
+      if (art) setArtwork(art);
+      showTitle(track);
+      if (lrc && !track.lyricFile) loadLyrics(lrc);
+    }).catch(() => {});
+  }
+  showTitle(track);
+  $("#playerBadge").textContent = songLabel(track);
+  $("#playerDownload").hidden = track.kind === "file";
+  const downloadLabel = track.kind === "library" ? "在文件夹中显示" : "下载当前歌曲";
+  $("#playerDownload").title = downloadLabel;
+  $("#playerDownload").setAttribute("aria-label", downloadLabel);
+  if (track.kind === "library") setArtwork(`api/library/${track.id}/cover`);
+  else if (track.kind === "preview" && /^https?:\/\//i.test(track.cover_url)) {
+    setArtwork(`api/artwork/${encodeURIComponent(track.uid)}`, track.cover_url);
+  } else setArtwork(track.kind === "sample" ? track.cover_url : "static/sleeve.svg");
+    if (track.kind === "sample") audio.src = "static/tide.mp3";
+  else if (track.kind === "file") {
+    if (track.src) audio.src = track.src;
+    else {
+      if (deck.files[0]) URL.revokeObjectURL(deck.files.pop());
+      deck.files.push(URL.createObjectURL(track.file));
+      audio.src = deck.files[0];
+    }
+  } else if (track.kind === "library") audio.src = `api/library/${track.id}/stream`;
+  else audio.src = `api/preview/${encodeURIComponent(track.uid)}`;
+  loadLyrics();
+  updatePlayerProgress();
+  if (autoplay) playAudio();
+  if (state.view === "search") {
+    for (const row of $$("#results [data-uid]")) row.classList.toggle("is-playing", row.dataset.uid === track.uid);
+  }
+}
+
+function playAudio() {
+  const audio = $("#audio");
+  audio.play().catch(error => {
+    if (error.name !== "AbortError" && !audio.error) toast("暂时无法播放", "请再点一次播放，或试试其他音源。", "error");
+  });
+}
+function togglePlayback() {
+  if ($("#audio").paused) playAudio();
+  else $("#audio").pause();
+}
+function advance(step, ended = false) {
+  const count = deck.list.length;
+  if (!count) return;
+  if ((ended && deck.mode === 1) || count === 1) {
+    seekTime(0);
+    playAudio();
+    return;
+  }
+  if (deck.mode === 2) step = 1 + Math.floor(Math.random() * (count-1));
+  loadSong((deck.index + step + count) % count);
+}
+
+function updatePlayerProgress() {
+  const audio = $("#audio"), seek = $("#playerSeek");
+  const current = audio.currentTime || 0;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : state.playing?.duration || 0;
+  const now = fmtDuration(current), total = duration ? fmtDuration(duration) : "--:--";
+  if ($("#playerNow").textContent !== now) $("#playerNow").textContent = now;
+  if ($("#playerTotal").textContent !== total) $("#playerTotal").textContent = total;
+  seek.value = duration ? Math.round(current * 1000 / duration) : 0;
+  seek.style.setProperty("--pct", seek.value / 10 + "%");
+  seek.setAttribute("aria-valuetext", fmtDuration(current) + " / " + fmtDuration(duration));
+  syncLyrics(current);
+}
+
+function closePlayer() {
+  state.playing = null;
+  ++deck.epoch;
+  if (setArtwork.pending) {
+    setArtwork.pending.onload = setArtwork.pending.onerror = null;
+    setArtwork.pending.removeAttribute("src");
+    setArtwork.pending = null;
+  }
+  $("#orbCover").removeAttribute("src");
+  $("#playerCover").removeAttribute("src");
+  $("#verses").replaceChildren();
+  $("#lyricsText").textContent = "";
+  uploadCover?.(null);
+  state.lyrics.token++;
+  state.lyrics.lines = [];
+  $("#audio").pause();
+  $("#audio").removeAttribute("src");
+  $("#audio").load();
+  $("#player").hidden = $("#lyricsFloat").hidden = true;
+  $("#playerLyrics").classList.remove("is-on");
+  document.body.classList.remove("player-open", "is-playing");
+  document.title = "音乐坞 MusicDock";
+  deck.list = [];
+  for (const url of deck.files) URL.revokeObjectURL(url);
+  deck.files = [];
+  if (state.view === "now") switchView("search");
+  renderResults();
+}
+
+function showPlayList() {
+  const body = el("div", {class:"up-next"});
+  deck.list.forEach((track, index) => {
+    body.append(el("button", {class: index === deck.index ? "chosen" : "", onclick: () => {
+      closeModal();
+      if (deck.index !== index) loadSong(index);
+      switchView("now");
+    }}, index === deck.index ? icon("wave") : String(index + 1),
+    el("span", {text:track.title}), el("small",{text: track.artist_text})));
+  });
+  openModal({title: "播放列表 · " + deck.list.length, body});
+  body.querySelector(".chosen")?.scrollIntoView({block: "nearest"});
+}
+
+function openFiles(files) {
+  const list = [];
+  const lyricFiles = new Map(files.filter(f => /\.lrc$/i.test(f.name)).map(f => [f.name.toLowerCase(), f]));
+  const stem = name => name.replace(/\.[^.]+$/, "");
+  for (const file of files) {
+    if (!file.type.startsWith("audio/") && !/\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(file.name)) continue;
+    const name = stem(file.name);
+    const parts = name.split(" - ");
+    const artist = parts.length > 1 ? parts.shift() : "本地音乐";
+    list.push({title: parts.join(" - "), artist_text: artist, uid: "file:" + list.length, file,
+      album:"", kind:"file", lyricFile: lyricFiles.get(name.toLowerCase() + ".lrc")});
+  }
+  if (list.length) startList(list);
+  else toast("请选择音频文件", "可以同时选中同名的 .lrc 歌词文件。");
+}
+
+// Windows / Linux 原生窗口由 Rust 侧打开文件对话框并注册本地文件地址。
+function openNativeFiles(entries) {
+  const list = [];
+  for (const entry of entries || []) {
+    if (!entry || !entry.name || !entry.url) continue;
+    const name = entry.name.replace(/\.[^.]+$/, "");
+    const parts = name.split(" - ");
+    const artist = parts.length > 1 ? parts.shift() : "本地音乐";
+    list.push({title: parts.join(" - "), artist_text: artist, uid: "file:" + list.length,
+      file: {name: entry.name, size: entry.size || 0}, src: entry.url, lyricUrl: entry.lrcUrl || "",
+      album:"", kind:"file", lyricFile:null});
+  }
+  if (list.length) startList(list);
+  else toast("请选择音频文件", "可以同时选中同名的 .lrc 歌词文件。");
+}
+window.openNativeFiles = openNativeFiles;
+
+function initPlayer() {
+  const audio = $("#audio");
+  $("#playList").onclick = showPlayList;
+  $("#nextBtn").onclick = () => advance(1);
+  $("#prevBtn").onclick = () => advance(-1);
+  $("#modeBtn").onclick = () => {
+    deck.mode = (deck.mode + 1) % modes.length;
+    const button = $("#modeBtn");
+    button.title = modes[deck.mode];
+    button.setAttribute("aria-label", button.title);
+    button.replaceChildren(icon(deck.mode === 2 ? "shuffle" : "loop"));
+    if (deck.mode === 1) button.append(el("sup", {text:"1"}));
+    toast(button.title, "", "info", 1400);
+  };
+  $("#playerDownload").onclick = async () => {
+    const track = state.playing;
+    if (track.kind === "library") {
+      try { await api(`api/library/${track.id}/reveal`, { method:"POST", body:"{}" }); }
+      catch(error) { toast("无法定位文件", error.message, "error"); }
+    } else if (track.kind === "sample") {
+      el("a", {href:"static/tide.mp3", download:"MusicDock - 潮汐来信.mp3"}).click();
+    } else enqueueTracks([track]);
+  };
+  $("#playerSeek").oninput = event => {
+    const duration = Number.isFinite(audio.duration) ? audio.duration : state.playing?.duration;
+    if (duration) seekTime(duration * event.target.value / 1000);
+  };
+  $("#localBtn").onclick = async () => {
+    if (window.musicDock?.pickFiles) {
+      try { await window.musicDock.pickFiles(); } catch (error) { toast("无法选择文件", "请稍后重试。", "error"); }
+    } else $("#localFiles").click();
+  };
+  $("#localFiles").onchange = event => {
+    openFiles([...event.target.files]);
+    event.target.value = "";
+  };
+  document.addEventListener("dragover", event => event.preventDefault());
+  document.addEventListener("drop", event => {
+    event.preventDefault();
+    if (event.dataTransfer.files.length) openFiles([...event.dataTransfer.files]);
+  });
+  const volume = $("#volume");
+  function updateVolume() {
+    volume.value = audio.muted ? 0 : Math.round(audio.volume*100);
+    volume.style.setProperty("--pct", volume.value + "%");
+    $("#muteBtn").replaceChildren(icon(+volume.value ? "sound" : "mute"));
+    $("#muteBtn").title = +volume.value ? "静音" : "取消静音";
+    $("#muteBtn").setAttribute("aria-label", $("#muteBtn").title);
+  }
+  audio.volume = Math.max(0,Math.min(1, Number(localStorage.getItem("musicdock.volume") ?? .8) || 0));
+  updateVolume();
+  audio.onvolumechange = updateVolume;
+  volume.oninput = () => {
+    audio.muted = false;
+    audio.volume = volume.value / 100;
+    localStorage.setItem("musicdock.volume", audio.volume);
+  };
+  $("#muteBtn").onclick = () => {
+    if (!audio.volume) { audio.volume = .8; audio.muted = false; }
+    else audio.muted = !audio.muted;
+  };
+  $("#lyricFollow").onclick = followLyrics;
+  for (const event of ["wheel", "touchmove","keydown"]) $("#verses").addEventListener(event, browseLyrics, {passive:true});
+  new ResizeObserver(() => centerLine(false)).observe($("#verses"));
+  audio.onended = () => advance(1,true);
+  audio.onloadedmetadata = () => {
+    if (deck.pendingSeek !== null) { seekTime(deck.pendingSeek); deck.pendingSeek = null; }
+    updatePlayerProgress();
+  };
+  audio.ontimeupdate = updatePlayerProgress;
+  audio.onseeked = updatePlayerProgress;
+  audio.onerror = () => {
+    if (!state.playing) return;
+    toast("无法播放", state.playing.kind === "preview" ? "这个音源暂时没有公开试听，请切换音源。" : "请检查文件位置和音频格式。", "error");
+  };
+  if ("mediaSession" in navigator) {
+    for (const [key,fn] of Object.entries({play:playAudio,pause:() => audio.pause(),previoustrack:() => advance(-1),nexttrack:() => advance(1)})) {
+      try { navigator.mediaSession.setActionHandler(key,fn); } catch {}
+    }
+  }
+  startList([sampleTrack], 0, false);
+}

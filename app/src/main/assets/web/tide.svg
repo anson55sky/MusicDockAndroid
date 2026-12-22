@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0a182d"/><stop offset=".5" stop-color="#628cb4"/><stop offset=".72" stop-color="#f6cc98"/><stop offset="1" stop-color="#273a56"/></linearGradient>
+    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#557b95"/><stop offset="1" stop-color="#091421"/></linearGradient>
+    <filter id="mist" x="-90%" y="-90%" width="280%" height="280%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="texture"><feTurbulence baseFrequency=".017 .56" numOctaves="3" seed="7"/><feComposite in="SourceGraphic" operator="in"/></filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h400v400H0z"/>
+  <circle cx="226" cy="187" r="78" fill="#ffe7c1" filter="url(#mist)" opacity=".67"/>
+  <circle cx="226" cy="187" r="53" fill="#fff0cc"/>
+  <path fill="#4b5c74" d="M0 249l57-13 95 30 68 4 117-25 63-30v80H0z"/>
+  <path fill="url(#sea)" d="M0 267h400v133H0z"/>
+  <path fill="#f7d196" d="M176 267h98l-34 41 62 92H144l64-96z" filter="url(#texture)"/>
+  <path fill="#b5daff" opacity=".5" filter="url(#texture)" d="M0 267h400v133H0z"/>
+  <path fill="#101f33" d="M0 227l24-7 29 9 32 32 97 18L0 303zm400 29-49 4-29 23-45 8 123 6z"/>
+</svg>

@@ -57,15 +57,18 @@ object CoverService {
         else -> "image/jpeg"
     }
 
-    /** 下载一张图片，超过体积上限或不是图片就放弃。 */
-    suspend fun fetchImage(url: String, timeoutMs: Long = 10_000L): ByteArray =
+    /** 下载一张图片，超过体积上限或不是图片就放弃。referer 非空时带上（网易云 900x900 大图需要）。 */
+    suspend fun fetchImage(url: String, timeoutMs: Long = 10_000L, referer: String? = null): ByteArray =
         withContext(Dispatchers.IO) {
             if (url.isEmpty() || !url.startsWith("http")) return@withContext ByteArray(0)
 
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .apply { Http.DEFAULT_HEADERS.forEach { (k, v) -> header(k, v) } }
+                    .apply {
+                        Http.DEFAULT_HEADERS.forEach { (k, v) -> header(k, v) }
+                        if (!referer.isNullOrEmpty()) header("Referer", referer)
+                    }
                     .get()
                     .build()
 
