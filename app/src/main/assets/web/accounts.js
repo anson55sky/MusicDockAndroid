@@ -8,12 +8,19 @@ function initAccounts() {
   ];
   const bridge = window.musicDock;
   if (bridge?.mac) document.documentElement.classList.add("mac");
+  // Android 移植版：手机上没有第二台设备扫码，改为在 App 内打开官网登录页，
+  // 直接走官网的「微信登录」或「手机验证码登录」。
+  const loginHints = {
+    netease: "手机验证码 / 扫码登录", qq: "微信 / QQ / 手机号",
+    kuwo: "微信 / QQ / 手机验证码", kugou: "微信 / 手机验证码",
+    "5sing": "手机验证码 / 微信"
+  };
   function showAccounts() {
     const body = el("div", {}, el("p",{class:"platform-info",text: bridge ?
       "用手机扫描平台官方二维码，登录状态独立保存在本机。登录后可从网易云、QQ 音乐或酷我导入公开歌单。" :
-      "将打开平台官网，请在官网完成登录。网页版可复制网易云、QQ 音乐或酷我的公开歌单链接，返回音乐坞导入。"}));
+      "将在音乐坞内打开平台官网登录页，可用微信登录或手机验证码登录。登录状态只保存在本机，歌单导入请复制公开歌单链接。"}));
     for (const [key,name,letter,tone,url] of platforms) {
-      const launch = el("button",{class:"btn btn-ghost",text:bridge ? "扫码登录" : "官网扫码",onclick:async () => {
+      const launch = el("button",{class:"btn btn-ghost",text:bridge ? "扫码登录" : "微信 / 手机号登录",onclick:async () => {
         if (!bridge) return window.open(url,"_blank","noopener,noreferrer");
         try { await bridge.open(key); }
         catch { toast("打开失败", "请检查网络后重试。","error"); }
@@ -25,9 +32,9 @@ function initAccounts() {
         showAccounts();
       }});
       body.append(el("div",{class:"platform"},el("span",{class:"monogram",style:"--tone:"+tone,text:letter}),
-        el("div",{},el("strong",{text:name}),el("small",{text: key === "kuwo" ? "阅读平台协议后选择微信或 QQ" : key === "qq" ? "手机 QQ 或微信" : name + " App"})),el("div",{},reset,launch)));
+        el("div",{},el("strong",{text:name}),el("small",{text: loginHints[key] || name})),el("div",{},reset,launch)));
     }
-    openModal({title:"扫码登录",body,footer:[
+    openModal({title:bridge ? "扫码登录" : "登录平台账号",body,footer:[
       el("button",{class:"btn btn-ghost",onclick:openPlaylistModal},icon("list"),"导入歌单")
     ]});
   }

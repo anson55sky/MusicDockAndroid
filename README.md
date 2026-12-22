@@ -7,7 +7,8 @@
 
 > 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可。
 
-**方案 C1**：Kotlin 重写后端 + WebView 保留原前端。前端代码**一行未改**（v2.1.1 共 14 个文件原样打入 assets），
+**方案 C1**：Kotlin 重写后端 + WebView 保留原前端。前端 v2.1.1 共 14 个文件打入 assets，
+仅 `accounts.js` / `index.html` 改了登录文案（扫码 → 微信 / 手机号登录），其余原样未动，
 因为它本来就是浏览器应用，而且上游已经做了移动端适配（`styles.css` 里有 1080/820/560 三个断点）。
 
 > 上游自 v2.1.1 起在 `mobile/` 里也带了一个原生 Android 轻量测试版（Java，原生 UI，未发安装包）。
@@ -32,6 +33,7 @@
 | WebView 宿主 | ✅ | 全屏加载 `127.0.0.1:8765` |
 | 前台服务 | ✅ | 防 Doze 杀进程，带进度通知 |
 | 歌单导入 | ✅ | 网易云 / 酷我 / QQ 三种公开歌单链接 |
+| 站内登录 | ✅ | App 内 WebView 打开平台官网，支持微信 / 手机验证码登录 |
 
 ---
 

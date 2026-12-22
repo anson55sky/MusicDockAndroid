@@ -457,3 +457,27 @@ GRADLE_OPTS="-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=62015 \
   `accounts.js` 的「官网扫码」用 `window.open` 打开平台官网，没有这个回调点击无反应（交给系统浏览器）。
 - 版本号：`Config.VERSION` → `2.1.1`，`versionName` → `2.1.1-android`，`versionCode` → `2`。
 - 启动自检新增 `/static/glass.css` 探测。
+
+
+### 12.5 真机问题修复（2026-12-22，未推送待确认）
+
+**试听「无法播放 / 这个音源暂时没有公开试听」**
+
+- 根因：`network_security_config.xml` 之前只对 127.0.0.1/localhost 放行明文 HTTP，
+  而各音源直链大量是 `http://`（网易云 m7xx.music.126.net、酷我、酷狗等）。
+  OkHttp 访问时抛 `CLEARTEXT communication not permitted`，试听代理和下载都会失败；
+  桌面版 Python 没有这条系统限制，所以电脑能播、手机不能。
+- 修复：`<base-config cleartextTrafficPermitted="true" />` 全局放行明文。
+- 另外把 `handlePreview` 改成「候选列表」：先镜像/无损、再标准音质，两个候选都保留；
+  逐个尝试上游直链，校验状态码与 Content-Type（挡住 200 的 HTML/JSON 错误页），
+  失败自动换下一个候选，全部失败才回 502。
+
+**账号登录方式（扫码 → 微信 / 手机验证码）**
+
+- 新增 App 内登录浮层（MainActivity.openLoginWindow）：
+  `window.open` 不再跳系统浏览器，而是在 App 内用 WebView 打开平台官网登录页；
+  用桌面 UA + 可缩放，官网登录弹窗里有「微信登录 / 手机验证码 / 扫码」入口；
+  非 http(s) 协议（weixin://、mqqapi:// 等）交给系统对应 App。
+- `accounts.js` / `index.html` 文案同步：按钮「扫码登录」→「登录」/「微信 / 手机号登录」，
+  弹窗标题「登录平台账号」，每个平台下方标注可用登录方式。
+- 说明：登录状态只保存在 WebView 的 CookieManager 里，搜索/下载/试听仍走公开接口，不依赖账号。

@@ -12,6 +12,8 @@ import android.os.Message
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -57,6 +59,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var reportText: TextView
     private lateinit var reportPanel: LinearLayout
     private lateinit var loadingBar: TextView
+    private lateinit var rootContainer: FrameLayout
+
+    /** 站内登录页浮层（点平台登录按钮时盖在主 WebView 上） */
+    private var loginOverlay: FrameLayout? = null
+    private var loginWebView: WebView? = null
 
     /** IPv6 字面量在 URL 里必须加方括号 */
     private val baseUrl: String
@@ -168,6 +175,7 @@ class MainActivity : AppCompatActivity() {
                 ).apply { gravity = Gravity.TOP },
             )
         }
+        rootContainer = container
         setContentView(container)
 
         configureWebView()
@@ -317,12 +325,12 @@ class MainActivity : AppCompatActivity() {
         settings.allowContentAccess = false
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
-        // 2.0 前端的「官网扫码」用 window.open 打开平台官网，需要多窗口回调才能接住
+        // 2.0 前端的「登录」按钮用 window.open 打开平台官网，需要多窗口回调才能接住
         settings.setSupportMultipleWindows(true)
         // 本地服务是明文 HTTP，放行混合内容，避免部分 WebView 直接拒绝
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
-        webView.webChromeClient = object : android.webkit.WebChromeClient() {
+        webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 if (loadingBar.visibility == View.VISIBLE) {
                     loadingBar.text = "正在加载… $newProgress%\n$baseUrl"
@@ -330,25 +338,23 @@ class MainActivity : AppCompatActivity() {
             }
 
             // 前端 accounts.js 在无 bridge 时 window.open(url, "_blank")：
-            // WebView 没有多窗口，交给系统浏览器打开（返回 false 时点击无反应）。
+            // 不交给系统浏览器，而是打开站内登录浮层（官方登录页支持微信 / 手机验证码登录）。
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message,
             ): Boolean {
-                val temp = WebView(this@MainActivity)
-                temp.webViewClient = object : WebViewClient() {
+                val probe = WebView(this@MainActivity)
+                probe.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                         val url = request.url?.toString() ?: return true
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
+                        openLoginWindow(url)
                         return true
                     }
                 }
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                transport.webView = temp
+                transport.webView = probe
                 resultMsg.sendToTarget()
                 return true
             }
@@ -458,9 +464,153 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------------- 站内登录浮层
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 在 App 内打开平台官网登录页。
+     *
+     * 为什么不在系统浏览器打开：手机上没有第二台设备扫码，而官网登录弹窗里
+     * 自带「手机验证码登录」「微信登录」入口，同一个 WebView 里就能完成。
+     * 用桌面 UA 是为了让官网展示完整登录弹窗（含微信 / 手机号入口），可双指缩放。
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openLoginWindow(url: String) {
+        runOnUiThread {
+            closeLoginWindow()
+
+            val overlay = FrameLayout(this).apply { setBackgroundColor(0xFF0E0E10.toInt()) }
+
+            fun barButton(text: String, action: () -> Unit): TextView = TextView(this).apply {
+                this.text = text
+                setTextColor(0xFFFFD6A4.toInt())
+                textSize = 14f
+                setPadding(dp(18), dp(12), dp(18), dp(12))
+                setOnClickListener { action() }
+            }
+
+            val title = TextView(this).apply {
+                text = "平台官网登录 · 微信 / 手机验证码"
+                setTextColor(0xFFEDEDF0.toInt())
+                textSize = 14f
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setSingleLine(true)
+            }
+            val topBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(0xFF14141A.toInt())
+                addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(barButton("关闭") { closeLoginWindow() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+
+            val loginWeb = WebView(this).apply { setBackgroundColor(0xFF0E0E10.toInt()) }
+            val s = loginWeb.settings
+            s.javaScriptEnabled = true
+            s.domStorageEnabled = true
+            s.useWideViewPort = true
+            s.loadWithOverviewMode = true
+            s.setSupportZoom(true)
+            s.builtInZoomControls = true
+            s.displayZoomControls = false
+            s.allowFileAccess = false
+            s.allowContentAccess = false
+            s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            // 桌面 UA：官网桌面版登录弹窗同时有 微信登录 / 手机验证码 / 扫码
+            s.userAgentString = s.userAgentString
+                .replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)")
+                .replace(" Mobile ", " ")
+
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(loginWeb, true)
+
+            loginWeb.webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    v: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message,
+                ): Boolean {
+                    // 登录页里 target=_blank 的链接：在同一个窗口打开
+                    val probe = WebView(this@MainActivity)
+                    probe.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(pv: WebView, request: WebResourceRequest): Boolean {
+                            request.url?.toString()?.let { loginWeb.loadUrl(it) }
+                            return true
+                        }
+                    }
+                    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                    transport.webView = probe
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
+
+            loginWeb.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url ?: return true
+                    val scheme = uri.scheme?.lowercase() ?: ""
+                    if (scheme == "http" || scheme == "https") return false
+                    // weixin://、mqqapi://、qqmusic:// 等：交给系统里对应的 App
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                        .onFailure { Logs.w("登录页无法打开外部协议：$uri") }
+                    return true
+                }
+            }
+
+            val bottomBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(0xFF14141A.toInt())
+                addView(barButton("返回") { if (loginWeb.canGoBack()) loginWeb.goBack() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(barButton("刷新") { loginWeb.reload() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(barButton("完成") { closeLoginWindow() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+
+            overlay.addView(
+                loginWeb,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    topMargin = dp(46)
+                    bottomMargin = dp(44)
+                },
+            )
+            overlay.addView(
+                topBar,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { gravity = Gravity.TOP },
+            )
+            overlay.addView(
+                bottomBar,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { gravity = Gravity.BOTTOM },
+            )
+
+            rootContainer.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            loginOverlay = overlay
+            loginWebView = loginWeb
+
+            Logs.i("打开站内登录页：$url")
+            loginWeb.loadUrl(url)
+        }
+    }
+
+    private fun closeLoginWindow() {
+        val overlay = loginOverlay ?: return
+        loginOverlay = null
+        runCatching { rootContainer.removeView(overlay) }
+        runCatching {
+            loginWebView?.loadUrl("about:blank")
+            loginWebView?.destroy()
+        }
+        loginWebView = null
+    }
+
     private fun registerBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (loginOverlay != null) {
+                    val w = loginWebView
+                    if (w != null && w.canGoBack()) w.goBack() else closeLoginWindow()
+                    return
+                }
                 if (reportPanel.visibility == View.VISIBLE) {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -487,6 +637,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        closeLoginWindow()
         runCatching {
             webView.loadUrl("about:blank")
             webView.destroy()

@@ -507,12 +507,18 @@ object LocalApiServer {
             null
         }
 
-        val target = runBlocking {
-            // 先走镜像/无损路径（和下载一致），失败再退到标准音质
-            tryResolve(true) ?: tryResolve(false)
+        // 候选顺序：先镜像/无损（移动网络下官方接口常被拒），再标准音质。
+        // 两个都留着 —— 第一个候选的直链可能被 CDN 拒或返回错误页，要能接着试下一个。
+        val candidates = runBlocking {
+            val list = ArrayList<AudioTarget>()
+            tryResolve(true)?.let { list.add(it) }
+            tryResolve(false)?.let { t ->
+                if (list.none { it.url == t.url }) list.add(t)
+            }
+            list
         }
 
-        if (target == null) {
+        if (candidates.isEmpty()) {
             sendJson(
                 out, 502,
                 linkedMapOf("detail" to "试听地址解析失败：${lastError ?: "超时"}")
@@ -520,51 +526,62 @@ object LocalApiServer {
             return
         }
 
-        Logs.i("试听解析成功：ext=${target.ext} quality=${target.quality} provider=${target.provider}")
+        val rangeHeader = req.header("range")
 
-        var headersWritten = false
-        try {
-            val builder = okhttp3.Request.Builder()
-                .url(target.url)
-                .apply {
-                    Http.DEFAULT_HEADERS.forEach { (k, v) -> header(k, v) }
-                    target.headers.forEach { (k, v) -> header(k, v) }
+        for (target in candidates) {
+            Logs.i("试听候选：ext=${target.ext} quality=${target.quality} provider=${target.provider}")
+            var headersWritten = false
+            try {
+                val builder = okhttp3.Request.Builder()
+                    .url(target.url)
+                    .apply {
+                        Http.DEFAULT_HEADERS.forEach { (k, v) -> header(k, v) }
+                        target.headers.forEach { (k, v) -> header(k, v) }
+                    }
+                rangeHeader?.let { builder.header("Range", it) }
+
+                val client = Http.client.newBuilder()
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .callTimeout(0, TimeUnit.MILLISECONDS)
+                    .build()
+
+                client.newCall(builder.get().build()).execute().use { response ->
+                    val code = response.code
+                    val ctype = response.header("content-type")?.lowercase() ?: ""
+                    // 有些 CDN 用 200 返回一个 HTML/JSON 错误页，光看状态码不够
+                    val notAudio = ctype.contains("text/html") ||
+                        ctype.contains("application/json") ||
+                        ctype.contains("text/plain")
+                    if (code >= 400 || notAudio) {
+                        lastError = "试听源返回 HTTP $code${if (ctype.isNotEmpty()) "（$ctype）" else ""}"
+                        Logs.w("试听候选失败：${target.provider} → $lastError")
+                        return@use
+                    }
+
+                    val passthrough = LinkedHashMap<String, String>()
+                    listOf(
+                        "content-type", "content-length", "content-range",
+                        "accept-ranges", "cache-control",
+                    ).forEach { key -> response.header(key)?.let { passthrough[key] = it } }
+
+                    writeStatus(out, code, passthrough)
+                    headersWritten = true
+
+                    response.body?.byteStream()?.use { input ->
+                        input.copyTo(out, 64 * 1024)
+                    }
+                    out.flush()
                 }
-            req.header("range")?.let { builder.header("Range", it) }
-
-            val client = Http.client.newBuilder()
-                .readTimeout(60, TimeUnit.SECONDS)
-                .callTimeout(0, TimeUnit.MILLISECONDS)
-                .build()
-
-            client.newCall(builder.get().build()).execute().use { response ->
-                if (response.code >= 400) {
-                    sendJson(out, 502, linkedMapOf("detail" to "试听源返回 HTTP ${response.code}"))
-                    return
-                }
-
-                val passthrough = LinkedHashMap<String, String>()
-                listOf(
-                    "content-type", "content-length", "content-range",
-                    "accept-ranges", "cache-control",
-                ).forEach { key -> response.header(key)?.let { passthrough[key] = it } }
-
-                writeStatus(out, response.code, passthrough)
-                headersWritten = true
-
-                response.body?.byteStream()?.use { input ->
-                    input.copyTo(out, 64 * 1024)
-                }
-                out.flush()
+            } catch (e: Exception) {
+                lastError = "${e::class.simpleName}: ${e.message}"
+                Logs.w("试听代理失败（${target.provider}）：$lastError")
             }
-        } catch (e: Exception) {
-            Logs.w("试听代理失败：${e::class.simpleName}: ${e.message}")
-            // 头已经发出去了就绝不能再写 JSON，否则污染音频流
-            if (!headersWritten) {
-                runCatching {
-                    sendJson(out, 502, linkedMapOf("detail" to (e.message ?: "试听失败")))
-                }
-            }
+            // 响应头已经发给客户端了，就不能再换候选或写 JSON（会污染音频流）
+            if (headersWritten) return
+        }
+
+        runCatching {
+            sendJson(out, 502, linkedMapOf("detail" to "试听失败：${lastError ?: "没有可用的直链"}"))
         }
     }
 
