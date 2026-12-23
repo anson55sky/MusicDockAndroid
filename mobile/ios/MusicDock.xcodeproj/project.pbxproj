@@ -1,0 +1,52 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        AAAAAAAAAAAAAAAAAAAAA111 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Account.swift"; sourceTree = "<group>"; };
+        AAAAAAAAAAAAAAAAAAAAA211 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA111; };
+        AAAAAAAAAAAAAAAAAAAAA112 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Accounts.swift"; sourceTree = "<group>"; };
+        AAAAAAAAAAAAAAAAAAAAA212 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA112; };
+        AAAAAAAAAAAAAAAAAAAAA113 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Authorization.swift"; sourceTree = "<group>"; };
+        AAAAAAAAAAAAAAAAAAAAA213 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA113; };
+        AAAAAAAAAAAAAAAAAAAAA114 = {isa = PBXFileReference; lastKnownFileType = text; path = "../shared/accounts.json"; sourceTree = "<group>"; };
+        AAAAAAAAAAAAAAAAAAAAA214 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA114; };
+        AAAAAAAAAAAAAAAAAAAAA115 = {isa = PBXFileReference; lastKnownFileType = text; path = "../shared/account-ui.js"; sourceTree = "<group>"; };
+        AAAAAAAAAAAAAAAAAAAAA215 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA115; };
+        AAAAAAAAAAAAAAAAAAAAA101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MusicDock.swift"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA201 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA101; };
+		AAAAAAAAAAAAAAAAAAAAA102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources.swift"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA202 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA102; };
+		AAAAAAAAAAAAAAAAAAAAA103 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Player.swift"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA203 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA103; };
+		AAAAAAAAAAAAAAAAAAAAA104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Library.swift"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA204 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA104; };
+		AAAAAAAAAAAAAAAAAAAAA105 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Orb.swift"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA205 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA105; };
+		AAAAAAAAAAAAAAAAAAAAA106 = {isa = PBXFileReference; lastKnownFileType = text; path = "../shared/liquid.frag"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA206 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA106; };
+		AAAAAAAAAAAAAAAAAAAAA107 = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "../shared/tide.jpg"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA207 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA107; };
+		AAAAAAAAAAAAAAAAAAAAA108 = {isa = PBXFileReference; lastKnownFileType = text; path = "../shared/tide.lrc"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA208 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA108; };
+		AAAAAAAAAAAAAAAAAAAAA109 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAA209 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAA109; };
+		AAAAAAAAAAAAAAAAAAAAA110 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600; BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA10; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base, "zh-Hans",); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA2; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA3; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAAA4,); };
+		AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAA101, AAAAAAAAAAAAAAAAAAAAA102, AAAAAAAAAAAAAAAAAAAAA103, AAAAAAAAAAAAAAAAAAAAA104, AAAAAAAAAAAAAAAAAAAAA105, AAAAAAAAAAAAAAAAAAAAA106, AAAAAAAAAAAAAAAAAAAAA107, AAAAAAAAAAAAAAAAAAAAA108, AAAAAAAAAAAAAAAAAAAAA109, AAAAAAAAAAAAAAAAAAAAA110, AAAAAAAAAAAAAAAAAAAAA111, AAAAAAAAAAAAAAAAAAAAA112, AAAAAAAAAAAAAAAAAAAAA113, AAAAAAAAAAAAAAAAAAAAA114, AAAAAAAAAAAAAAAAAAAAA115, AAAAAAAAAAAAAAAAAAAAAAA3,); sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA5,); name = Products; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA11; buildPhases = (AAAAAAAAAAAAAAAAAAAAAAA6, AAAAAAAAAAAAAAAAAAAAAAA7, AAAAAAAAAAAAAAAAAAAAAAA8,); buildRules = (); dependencies = (); name = MusicDock; productName = MusicDock; productReference = AAAAAAAAAAAAAAAAAAAAAAA5; productType = "com.apple.product-type.application"; };
+		AAAAAAAAAAAAAAAAAAAAAAA5 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicDock.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAAAAAAAAAAAAAAAAAAAAAA6 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAA201, AAAAAAAAAAAAAAAAAAAAA202, AAAAAAAAAAAAAAAAAAAAA203, AAAAAAAAAAAAAAAAAAAAA204, AAAAAAAAAAAAAAAAAAAAA205, AAAAAAAAAAAAAAAAAAAAA211,AAAAAAAAAAAAAAAAAAAAA212,AAAAAAAAAAAAAAAAAAAAA213,); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAAAAAAAAAAAAAAAAA7 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAA206, AAAAAAAAAAAAAAAAAAAAA207, AAAAAAAAAAAAAAAAAAAAA208, AAAAAAAAAAAAAAAAAAAAA209, AAAAAAAAAAAAAAAAAAAAA214,AAAAAAAAAAAAAAAAAAAAA215,); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAAAAAAAAAAAAAAAA10 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA20, AAAAAAAAAAAAAAAAAAAAAA21,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		AAAAAAAAAAAAAAAAAAAAAA20 = {isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+		AAAAAAAAAAAAAAAAAAAAAA21 = {isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_OPTIMIZATION_LEVEL = "-Osize"; SWIFT_COMPILATION_MODE = wholemodule; DEAD_CODE_STRIPPING = YES; STRIP_INSTALLED_PRODUCT = YES; }; name = Release; };
+		AAAAAAAAAAAAAAAAAAAAAA11 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA22, AAAAAAAAAAAAAAAAAAAAAA23,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		AAAAAAAAAAAAAAAAAAAAAA22 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 20101; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",); MARKETING_VERSION = 2.1.1; PRODUCT_BUNDLE_IDENTIFIER = com.ruic.musicdock; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		AAAAAAAAAAAAAAAAAAAAAA23 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 20101; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",); MARKETING_VERSION = 2.1.1; PRODUCT_BUNDLE_IDENTIFIER = com.ruic.musicdock; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+    };
+    rootObject = AAAAAAAAAAAAAAAAAAAAAAA1;
+}

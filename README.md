@@ -85,11 +85,25 @@ MusicDockAndroid/
 │   │   ├── service/             # 搜索、下载、标签、封面、歌词、MediaStore
 │   │   └── web/                 # 本地 HTTP 服务（对应上游 api.py）
 │   └── res/                     # 主题、图标、网络安全配置
+├── mobile/                      # iOS 原生版（上游 v2.1.1 mobile/ios 原样同步）
+│   ├── ios/                     # Xcode 工程 + SwiftUI 源码，见 mobile/ios/README.md
+│   ├── shared/                  # 着色器、示例曲目等共用资源
+│   └── tests/                   # CoreTests.swift
 └── docs/
     ├── BUILD.md                 # 构建与排错
     ├── TRANSLATION_MAP.md       # Python → Kotlin 逐函数对照
     └── PORTING_NOTES.md         # 移植坑点与设计决策
 ```
+
+---
+
+## iOS 版
+
+`mobile/` 下是上游的**原生 SwiftUI 轻量版**（不是 WebView 壳）：液态球、搜索、试听、下载、曲库、站内登录。
+已用 Xcode 27.0 + iOS 27 模拟器编译运行通过（核心测试通过、网易云搜索与直链解析实测可用）。
+构建、模拟器运行、真机免费 Apple ID 签名步骤见 [`mobile/ios/README.md`](mobile/ios/README.md)。
+
+> 与安卓版差别：iOS 是上游轻量版（10 音源、无镜像无损）；安卓是完整 C1 移植（11 音源 + 镜像无损 + 完整前端）。
 
 ---
 

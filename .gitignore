@@ -16,3 +16,7 @@ build/
 .gradle-dist/
 .gradle-home/
 .tmp-dex/
+
+# Xcode 用户状态
+xcuserdata/
+*.xcuserstate
