@@ -380,7 +380,7 @@ object LocalApiServer {
             }
 
             // ---- 更新检查 ----
-            path == "/api/update" -> handleUpdateCheck(out)
+            path == "/api/update" -> handleUpdateCheck(req, out)
             path == "/api/preview-check" && req.method == "POST" -> handlePreviewCheck(req, out)
 
             // ---- 其它 ----
@@ -1040,8 +1040,9 @@ object LocalApiServer {
     private var updateCache: Map<String, Any?> = emptyMap()
 
     /** 查询 GitHub 最新 Release，与当前 Config.VERSION 比较；6 小时缓存，失败静默。 */
-    private fun handleUpdateCheck(out: OutputStream) {
+    private fun handleUpdateCheck(req: Request, out: OutputStream) {
         val now = System.currentTimeMillis()
+        if (req.param("refresh") == "1") updateCachedAt = 0L
         if (now - updateCachedAt < 6 * 3600_000L && updateCache.isNotEmpty()) {
             sendJson(out, 200, updateCache)
             return

@@ -17,7 +17,7 @@ object Config {
 
     const val APP_NAME = "ShiYin"
     const val APP_CN = "拾音"
-    const val VERSION = "2.2.0"
+    const val VERSION = "2.2.1"
 
     /** 本地服务端口。与上游一致，前端写死的相对路径才能直接工作。 */
     const val LOCAL_PORT = 8765

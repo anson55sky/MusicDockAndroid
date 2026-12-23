@@ -354,6 +354,7 @@ function bindGlobalEvents() {
   window.onShiyinFolderPicked = () => loadLocalSongs(true);
 
   $("#settingsForm").addEventListener("submit", saveSettings);
+  $("#checkUpdateBtn").addEventListener("click", () => checkUpdate(true));
   $("#libraryList").addEventListener("click", handleLibraryAction);
 
   $("#playlistBtn").addEventListener("click", openPlaylistModal);
@@ -1867,11 +1868,22 @@ function renderSearchHistory() {
 
 /* ---------- APP 更新提醒 ---------- */
 
-async function checkUpdate() {
+async function checkUpdate(manual = false) {
   try {
-    const info = await api("api/update");
-    if (!info || !info.has_update || !info.latest) return;
-    if (localStorage.getItem("shiyin.ignoredVersion") === info.latest) return;
+    if (manual) {
+      const btn = $("#checkUpdateBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "检查中…"; }
+    }
+    const info = await api("api/update" + (manual ? "?refresh=1" : ""));
+    if (manual) {
+      const btn = $("#checkUpdateBtn");
+      if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+    }
+    if (!info || !info.has_update || !info.latest) {
+      if (manual) toast("已是最新版本", `当前 v${info?.current || "2.2.1"}`, "success");
+      return;
+    }
+    if (!manual && localStorage.getItem("shiyin.ignoredVersion") === info.latest) return;
 
     const notes = (info.notes || "")
       .split("\n")
@@ -1904,7 +1916,13 @@ async function checkUpdate() {
       ],
       onClose: () => { localStorage.setItem("shiyin.ignoredVersion", info.latest); },
     });
-  } catch {}
+  } catch {
+    if (manual) {
+      const btn = $("#checkUpdateBtn");
+      if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+      toast("检查失败", "暂时无法连接更新服务器，请稍后再试。", "error");
+    }
+  }
 }
 
 /* ---------- 视图切换 ---------- */

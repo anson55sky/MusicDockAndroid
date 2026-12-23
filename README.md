@@ -108,7 +108,7 @@ MusicDockAndroid/
 
 ---
 
-## 2.2.0（拾音 ShiYin）更新
+## 2.2.1（拾音 ShiYin）更新
 
 - **品牌独立**：更名「拾音 / SHIYIN」，安卓与 iOS 换用 AGNES 2.5flash 生成的液态球新图标，包名改为 `com.sky.shiyin`
 - **本地歌曲**（两端）：安卓扫描 MediaStore 全盘音频 + SAF 自选目录；iOS 扫描「文件」App 目录 + 自选目录书签。均通过**拾音内置播放器**播放，支持列表循环 / 单曲循环 / 随机播放 / 顺序播放
@@ -166,7 +166,7 @@ macOS 已在本机编译出 DMG/ZIP；Windows 需在 Windows 电脑上执行一�
 
 | 产物 | 版本 | 大小 | 签名 |
 |---|---|---|---|
-| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 6.1 MB | debug（工程内 `debug.keystore`） |
+| `ShiYin-2.2.1-debug.apk` | 2.2.1（versionCode 4） | 6.2 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease

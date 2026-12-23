@@ -59,6 +59,10 @@ struct Home: View {
     @AppStorage("motion") private var motion = true
     @AppStorage("lossless") private var high = true
     @State private var history: [String] = UserDefaults.standard.stringArray(forKey: "shiyin.searchHistory") ?? []
+    @State private var updateAvailable = false
+    @State private var updateUrl = "https://github.com/anson55sky/MusicDockAndroid/releases/latest"
+    @State private var updateLatest = ""
+    @Environment(\.openURL) private var openURL
     @State private var query = ""
     @State private var link = ""
     @State private var filter = ""
@@ -86,6 +90,33 @@ struct Home: View {
     }
     func change(_ tab: Int) {
         p.tab = tab; batch = false; selected.removeAll(); keyboard = false
+    }
+    private func checkUpdate(_ manual: Bool = false) {
+        let url = URL(string: "https://api.github.com/repos/anson55sky/MusicDockAndroid/releases/latest")!
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                guard let json = try JSONSerialization.jsonObject(with: data) as? [String:Any] else { return }
+                let tag = (json["tag_name"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn:"vV"))
+                let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.1"
+                func parts(_ x: String) -> [Int] { x.split(separator:".").compactMap { Int($0) } }
+                let a = parts(tag), b = parts(current)
+                let newer = (0..<max(a.count,b.count)).map { (a.indices.contains($0) ? a[$0] : 0, b.indices.contains($0) ? b[$0] : 0) }
+                    .first { $0.0 != $0.1 }.map { $0.0 > $0.1 } ?? false
+                if !newer {
+                    if manual { await MainActor.run { p.message = "已是最新版本 v\(current)" } }
+                    return
+                }
+                if !manual && UserDefaults.standard.string(forKey: "shiyin.ignoredVersion") == tag { return }
+                await MainActor.run {
+                    updateLatest = tag
+                    updateUrl = (json["html_url"] as? String) ?? updateUrl
+                    updateAvailable = true
+                }
+            } catch {
+                if manual { await MainActor.run { p.message = "检查更新失败，请稍后再试" } }
+            }
+        }
     }
     private func runSearch() {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -142,6 +173,16 @@ struct Home: View {
         .alert("拾音",isPresented:Binding(get:{p.message != nil},set:{ if !$0 { p.message = nil } })) {
             Button("知道了",role:.cancel) {}
         } message: { Text(p.message ?? "") }
+        .task { checkUpdate() }
+        .alert("发现新版本",isPresented:$updateAvailable) {
+            Button("立即更新") {
+                if let u = URL(string:updateUrl) { openURL(u) }
+                UserDefaults.standard.removeObject(forKey:"shiyin.ignoredVersion")
+            }
+            Button("暂不更新",role:.cancel) {
+                UserDefaults.standard.set(updateLatest,forKey:"shiyin.ignoredVersion")
+            }
+        } message: { Text("当前版本可更新到 v\(updateLatest)，前往 GitHub Release 下载安装。") }
         .fileImporter(isPresented:$picking,allowedContentTypes:[.audio,UTType(filenameExtension:"lrc") ?? .plainText],allowsMultipleSelection:true) { result in
             switch result {
             case .success(let urls): p.importFiles(urls); change(3)
@@ -380,9 +421,10 @@ struct Home: View {
             Form {
                 Toggle("播放时液态球流动",isOn:$motion)
                 Toggle("无损优先",isOn:$high)
+                Button("检查更新") { checkUpdate(true) }
                 Button("搜索音源") { panel = .sources }
                 NavigationLink { Accounts() } label: { Label("账号与登录",systemImage:"person.crop.circle") }
-                Text("拾音 2.2.0\n示例曲目首次播放从项目仓库读取。导入和下载的歌曲仅保存在应用内，卸载前请先导出。仅保存有权下载的内容。5sing 使用 HTTP，可在音源设置关闭。").font(.footnote).foregroundColor(.secondary)
+                Text("拾音 2.2.1\n示例曲目首次播放从项目仓库读取。导入和下载的歌曲仅保存在应用内，卸载前请先导出。仅保存有权下载的内容。5sing 使用 HTTP，可在音源设置关闭。").font(.footnote).foregroundColor(.secondary)
             }
         case .sources:
             List([0,1,2,3,4,5,6,7,8,9,12],id:\.self) { i in

@@ -29,8 +29,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\build_desk
 
 产物：
 - `desktop/dist/native/ShiYin/ShiYin.exe`（约 5 MB，含 `web/` 与 `WebView2Loader.dll`）
-- `desktop/dist/ShiYin-2.2.0-Windows-x64-portable.zip`
-- `desktop/dist/installer/ShiYin-Setup-2.2.0.exe`（需要 Inno Setup 6，脚本会尝试用 winget 自动安装）
+- `desktop/dist/ShiYin-2.2.1-Windows-x64-portable.zip`
+- `desktop/dist/installer/ShiYin-Setup-2.2.1.exe`（需要 Inno Setup 6，脚本会尝试用 winget 自动安装）
 
 > Windows 10/11 自带或可通过 Edge 安装 WebView2 运行时；不需要管理员权限（单用户安装）。
 
