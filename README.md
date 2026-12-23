@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/)
 
-上游 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 的独立品牌移植版，前端基线同步到 v2.1.1（2.0 液态玻璃播放器）。现更名为 **拾音（ShiYin）**，包名 `com.sky.shiyin`，使用全新液态球图标。
+**拾音（ShiYin）** 是一款本地优先的多音源音乐搜索、下载与播放工作台，提供 Android 与 iOS 双端，包名 `com.sky.shiyin`，使用全新液态球图标。
 
 > 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可（包名 `com.sky.shiyin`，与旧版不同，需要卸载旧版后安装）。
 
