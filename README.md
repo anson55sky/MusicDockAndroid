@@ -66,7 +66,11 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-首次启动会申请通知权限（Android 13+），允许后下载进度才能显示在通知栏。
+首次启动会申请通知权限（Android 13+）和读取音频权限；允许后下载进度才能显示在通知栏，本地歌曲扫描才可用。
+
+> ⚠️ **侧载安装会弹系统安全提醒**（荣耀/华为的「未经安全审核」「未通过开发者验证」、iOS 的「信任开发者」），
+> 这是未上架自签应用的正常提示，如何处理见 **[docs/INSTALL.md](docs/INSTALL.md)**（含逐屏截图说明）。
+> 从旧版升级需要先卸载旧版（包名已改为 `com.sky.shiyin`）。
 
 ---
 
@@ -151,7 +155,7 @@ MusicDockAndroid/
 
 | 产物 | 版本 | 大小 | 签名 |
 |---|---|---|---|
-| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 5.9 MB | debug（工程内 `debug.keystore`） |
+| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 6.1 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease
@@ -162,16 +166,18 @@ MusicDockAndroid/
 
 ## 已知限制
 
-1. **真机验证情况**：v1.0.0 已在 Android 真机上实测通过——界面加载、聚合搜索、试听、下载、曲库、本地播放均可用；
-   v2.1.1 的前端/后端差异只做了静态验收，需装到手机确认液态玻璃界面与封面球。
-2. **v1.0.0 → v2.1.1 不能覆盖安装**：v1 的 debug 签名密钥随构建缓存一起被清掉了，
-   v2.1.1 换了新密钥，装之前要先卸载旧版（已下载到手机里的音频文件不受影响，曲库记录会清空）。
-   从 v2.1.1 起 keystore 已固定进工程（`debug.keystore`），后续版本可以正常覆盖升级。
-3. **release 复用 debug 签名**：自用侧载没问题，但不能上架、不能覆盖安装别人的包。
-4. **jaudiotagger 的 awt 依赖**：已改用 `AndroidArtwork` 绕开（见 `PORTING_NOTES` 10.4），
+1. **真机验证情况**：核心功能（聚合搜索、试听、下载、曲库、本地播放、后台保活）已在真机实测；
+   个别音源封面/时长、付费曲目解析取决于源站策略。
+2. **从旧版升级需要卸载**：2.2.0 改名为「拾音」并换了包名 `com.sky.shiyin`（旧版为 `com.ruic.musicdock`），
+   不能直接覆盖安装。已下载到手机里的音频文件不受影响，App 内曲库记录会清空。
+   从 2.2.0 起 keystore 已固定进工程（`debug.keystore`），后续版本可正常覆盖升级。
+3. **侧载安全提示**：未上架应用必然触发厂商安全提醒 / iOS 信任开发者，说明见 `docs/INSTALL.md`。
+4. **release 复用 debug 签名**：自用侧载没问题，但不能上架、不能覆盖安装别人的包。
+5. **jaudiotagger 的 awt 依赖**：已改用 `AndroidArtwork` 绕开（见 `PORTING_NOTES` 10.4），
    但 dex 里仍残留 `java/awt` 符号（jaudiotagger 整包打入所致），只要不调用
    `StandardArtwork` 就不会触发。
-5. **曲库 `exists` 判断宽松**：文件被外部删除时，前端不会立即提示「已失效」。
+6. **曲库 `exists` 判断宽松**：文件被外部删除时，前端不会立即提示「已失效」。
+7. **汽水音乐暂未接入**：匿名搜索接口需要字节风控签名或登录 Cookie，见 `PORTING_NOTES` 第十二节之后。
 
 ---
 
