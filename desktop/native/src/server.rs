@@ -723,7 +723,19 @@ pub fn handle(mut req: Request, st: &State) {
         return send_file(req, &file, mime);
     }
     if path == "local" {
-        return send_json(req, Ok(local_songs(st)));
+        static LOCAL_CACHE: std::sync::OnceLock<Mutex<(Instant, V)>> = std::sync::OnceLock::new();
+        let cache = LOCAL_CACHE.get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(600), V::Null)));
+        let force = param(&q, "refresh") == "1";
+        let hit = {
+            let c = cache.lock().unwrap();
+            if !force && c.0.elapsed() < Duration::from_secs(60) && !c.1.is_null() { Some(c.1.clone()) } else { None }
+        };
+        let value = match hit { Some(v) => v, None => {
+            let v = local_songs(st);
+            *cache.lock().unwrap() = (Instant::now(), v.clone());
+            v
+        }};
+        return send_json(req, Ok(value));
     }
     if path == "update" {
         return send_json(req, update_check());

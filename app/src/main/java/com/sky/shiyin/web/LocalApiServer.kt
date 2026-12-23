@@ -372,7 +372,7 @@ object LocalApiServer {
                 handleReveal(out, path.split("/")[3].toLongOrNull())
 
             // ---- 本地歌曲（设备扫描 + 自选目录） ----
-            path == "/api/local" -> handleLocalSongs(out)
+            path == "/api/local" -> handleLocalSongs(req, out)
             path == "/api/local/stream" -> handleLocalStream(req, out)
             path == "/api/local/folders" && req.method == "DELETE" -> {
                 LocalSongs.clearFolders(app)
@@ -843,7 +843,16 @@ object LocalApiServer {
 
     // ---------------------------------------------------------------- 本地歌曲
 
-    private fun handleLocalSongs(out: OutputStream) {
+    private var localCacheAt = 0L
+    private var localCachePayload: Map<String, Any?> = emptyMap()
+
+    private fun handleLocalSongs(req: Request, out: OutputStream) {
+        val now = System.currentTimeMillis()
+        val refresh = req.param("refresh") == "1"
+        if (!refresh && now - localCacheAt < 60_000L && localCachePayload.isNotEmpty()) {
+            sendJson(out, 200, localCachePayload)
+            return
+        }
         val songs = runCatching { LocalSongs.scan(app) }.getOrDefault(emptyList())
         val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -852,15 +861,15 @@ object LocalApiServer {
         }
         val granted = ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
         Logs.i("本地歌曲扫描：${songs.size} 首，音频权限=$granted，目录=${LocalSongs.folders(app).size}")
-        sendJson(
-            out, 200,
-            linkedMapOf(
-                "items" to songs.map { it.toMap() },
-                "folders" to LocalSongs.folders(app),
-                "count" to songs.size,
-                "permission" to granted,
-            ),
+        val payload = linkedMapOf<String, Any?>(
+            "items" to songs.map { it.toMap() },
+            "folders" to LocalSongs.folders(app),
+            "count" to songs.size,
+            "permission" to granted,
         )
+        localCachePayload = payload
+        localCacheAt = now
+        sendJson(out, 200, payload)
     }
 
     /** 与曲库流一样支持 Range，本地 <audio> 才能拖动进度。 */

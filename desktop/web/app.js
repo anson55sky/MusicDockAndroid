@@ -44,6 +44,7 @@ const state = {
   library: [],
   localSongs: [],
   localFilter: "",
+  localLoaded: false,
   localUnplayable: new Set((() => { try { return JSON.parse(localStorage.getItem("shiyin.localUnplayable") || "[]"); } catch { return []; } })()),
   settings: null,
   playing: null,
@@ -330,7 +331,7 @@ function bindGlobalEvents() {
     state.localFilter = event.target.value.trim();
     renderLocal();
   });
-  $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs());
+  $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs(true));
   $("#pickFolderBtn").addEventListener("click", async () => {
     if (window.ShiYinNative?.pickFolder) {
       window.ShiYinNative.pickFolder();
@@ -339,7 +340,7 @@ function bindGlobalEvents() {
       const path = await window.musicDock.pickFolder();
       if (path) {
         await api("api/local/folders", { method: "POST", body: JSON.stringify({ path }) });
-        loadLocalSongs();
+        loadLocalSongs(true);
       }
     } else {
       toast("当前版本不支持选目录", "请使用拾音 Android 版。", "error");
@@ -347,10 +348,10 @@ function bindGlobalEvents() {
   });
   $("#clearFoldersBtn").addEventListener("click", async () => {
     await api("api/local/folders", { method: "DELETE", body: "{}" });
-    loadLocalSongs();
+    loadLocalSongs(true);
   });
   $("#localList").addEventListener("click", handleLocalAction);
-  window.onShiyinFolderPicked = () => loadLocalSongs();
+  window.onShiyinFolderPicked = () => loadLocalSongs(true);
 
   $("#settingsForm").addEventListener("submit", saveSettings);
   $("#libraryList").addEventListener("click", handleLibraryAction);
@@ -1788,7 +1789,7 @@ function renderLocal() {
               type: "button", class: "btn btn-primary",
               onclick: () => {
                 window.ShiYinNative.requestAudioPermission();
-                setTimeout(() => loadLocalSongs(), 1500);
+                setTimeout(() => loadLocalSongs(true), 1500);
               },
             }, "授予读取音频权限")
           : null
@@ -1799,13 +1800,19 @@ function renderLocal() {
   container.replaceChildren(...list.map(localRow));
 }
 
-async function loadLocalSongs() {
+async function loadLocalSongs(force = false) {
+  // 已进入过「本地」页且后端结果新鲜时直接复用，不重复全盘扫描
+  if (!force && state.localLoaded) {
+    renderLocal();
+    return;
+  }
   const container = $("#localList");
   container.replaceChildren(...Array.from({ length: 4 }, () => skeletonRow(0)));
   try {
-    const payload = await api("api/local");
+    const payload = await api("api/local" + (force ? "?refresh=1" : ""));
     state.localSongs = payload.items || [];
     state.localPermission = payload.permission !== false;
+    state.localLoaded = true;
     const folders = payload.folders || [];
     $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
       (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");
