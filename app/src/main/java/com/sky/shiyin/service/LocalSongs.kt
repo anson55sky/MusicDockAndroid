@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.sky.shiyin.core.Logs
+import java.nio.charset.Charset
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -103,20 +104,22 @@ object LocalSongs {
                     if (idxId < 0) continue
                     val mediaId = cursor.getLong(idxId)
                     val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId)
-                    val name = if (idxName >= 0) cursor.getString(idxName) ?: "" else ""
+                    val name = repair(if (idxName >= 0) cursor.getString(idxName) ?: "" else "")
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext.isNotEmpty() && !AUDIO_EXT.contains(ext)) continue
                     val id = "m:$mediaId"
                     if (!seen.add(id)) continue
                     uriById[id] = uri.toString()
-                    val title = if (idxTitle >= 0) cursor.getString(idxTitle)?.takeIf { it.isNotBlank() }
-                        ?: name.substringBeforeLast('.') else name.substringBeforeLast('.')
+                    val rawTitle = repair(if (idxTitle >= 0) cursor.getString(idxTitle) ?: "" else "")
+                    val fallbackTitle = name.substringBeforeLast('.')
+                    // TITLE 若仍含替换字符，优先用文件名（文件名字节通常更完整）
+                    val title = if (rawTitle.isBlank() || rawTitle.contains('\uFFFD')) fallbackTitle else rawTitle
                     result.add(
                         Song(
                             id = id,
                             title = title,
-                            artist = if (idxArtist >= 0) cursor.getString(idxArtist) ?: "" else "",
-                            album = if (idxAlbum >= 0) cursor.getString(idxAlbum) ?: "" else "",
+                            artist = repair(if (idxArtist >= 0) cursor.getString(idxArtist) ?: "" else ""),
+                            album = repair(if (idxAlbum >= 0) cursor.getString(idxAlbum) ?: "" else ""),
                             duration = if (idxDur >= 0) (cursor.getLong(idxDur) / 1000L).toInt() else 0,
                             size = if (idxSize >= 0) cursor.getLong(idxSize) else 0L,
                             uri = uri.toString(),
@@ -135,7 +138,7 @@ object LocalSongs {
             if (result.size >= MAX_FILES) break
             val treeUri = runCatching { Uri.parse(tree) }.getOrNull() ?: continue
             val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: continue
-            val label = rootId.substringAfterLast(':', rootId).ifEmpty { "自选目录" }
+            val label = repair(rootId.substringAfterLast(':', rootId)).ifEmpty { "自选目录" }
             walkTree(context, treeUri, rootId, 0, label, result, seen)
         }
 
@@ -176,7 +179,7 @@ object LocalSongs {
         for (row in rows) {
             if (out.size >= MAX_FILES) return
             val docId = row[0] ?: continue
-            val name = row[1] ?: continue
+            val name = repair(row[1])
             val mime = row[2] ?: ""
             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                 walkTree(context, treeUri, docId, depth + 1, label, out, seen)
@@ -216,6 +219,34 @@ object LocalSongs {
     }
 
     /** Android WebView 的 <audio> 能稳定解码的格式；WMA/APE/AIFF 等 WebView 不支持，不扫进来 */
+    /**
+     * 修复部分机型 MediaStore / SAF 返回的文件名乱码。
+     *
+     * 典型成因：文件本身是 GBK/GB18030 编码的字节，被系统按 ISO-8859-1 或 UTF-8
+     * 误解码后再以 Java String 返回，表现为「ÐÐ」「Ã…」「ï¿½」或大量替换字符。
+     * 若字符串里没有高位字符，直接返回；否则把字符按 ISO-8859-1 还原成原始字节，
+     * 分别用 GB18030 / UTF-8 重试，取替换字符最少且含中文的候选。
+     */
+    fun repair(raw: String?): String {
+        val text = raw ?: return ""
+        if (text.isEmpty()) return ""
+        val bad = text.count { it == '\uFFFD' }
+        val high = text.count { it.code in 0x0080..0x00FF }
+        val cjk = text.count { it.code in 0x4E00..0x9FFF }
+        // 已经是可读的中文或纯 ASCII
+        if (bad == 0 && (cjk > 0 || high == 0)) return text
+
+        val bytes = text.toByteArray(Charsets.ISO_8859_1)
+        val candidates = listOf(
+            runCatching { String(bytes, Charset.forName("GB18030")) }.getOrDefault(text),
+            runCatching { String(bytes, Charsets.UTF_8) }.getOrDefault(text),
+        )
+        val best = candidates.minByOrNull { c ->
+            c.count { it == '\uFFFD' } * 100 - c.count { it.code in 0x4E00..0x9FFF }
+        } ?: text
+        return if (best.count { it == '\uFFFD' } <= bad && best != text) best else text
+    }
+
     private val AUDIO_EXT = setOf(
         "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav",
     )
