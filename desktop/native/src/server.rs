@@ -234,9 +234,6 @@ fn search(req: Request, st: &State, q: &str, stream: bool) -> Result<()> {
     Ok(())
 }
 fn preview(req: Request, mut track: sources::Track) {
-    let Ok(target) = sources::resolve(&mut track, false, false) else {
-        return fail(req, 502, "该曲目没有公开试听地址");
-    };
     let range = value(&req, "Range")
         .strip_prefix("bytes=")
         .unwrap_or("")
@@ -244,32 +241,43 @@ fn preview(req: Request, mut track: sources::Track) {
     if !range.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
         return fail(req, 416, "范围无效");
     }
+    // 与手机端一致：先试镜像/无损，再退标准音质；逐个尝试上游直链
+    let mut candidates = Vec::new();
+    if let Ok(t) = sources::resolve(&mut track, true, true) { candidates.push(t); }
+    if let Ok(t) = sources::resolve(&mut track, false, false) { candidates.push(t); }
+    if candidates.is_empty() {
+        return fail(req, 502, "该曲目没有公开试听地址");
+    }
+    let mut req = req;
+    for target in candidates {
+        match try_stream(req, &target, &range) {
+            None => return,          // 响应头已写出，流已交给客户端
+            Some(original) => req = original, // 上游不可用，换下一个候选
+        }
+    }
+    fail(req, 502, "试听源暂时不可用")
+}
+
+/// 返回 None 表示已开始向客户端写响应；返回 Some(req) 表示上游失败、可换候选重试
+fn try_stream(req: Request, target: &sources::Target, range: &str) -> Option<Request> {
     let mut request = Some(req);
     let mut output = None;
     let mut chunked = true;
     let result = net::stream(
         &target.url,
         target.referer,
-        &range,
+        range,
         &|| false,
         &mut |info, data| {
             if let Some(req) = request.take() {
                 let mut w = BufWriter::new(req.into_writer());
-                let code = if info.status == 206 {
-                    "206 Partial Content"
-                } else {
-                    "200 OK"
-                };
+                let code = if info.status == 206 { "206 Partial Content" } else { "200 OK" };
                 let mime = if info.mime.starts_with("audio/") {
                     &info.mime
                 } else {
-                    media::audio_mime(Path::new(&format!("file.{}", target.ext)))
-                        .unwrap_or("audio/mpeg")
+                    media::audio_mime(Path::new(&format!("file.{}", target.ext))).unwrap_or("audio/mpeg")
                 };
-                write!(
-                    w,
-                    "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\n"
-                )?;
+                write!(w, "HTTP/1.1 {code}\r\nContent-Type: {mime}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\n")?;
                 // WebKit 的音频解码器会先探测 bytes=0-1，再按 Content-Range 跳转。
                 if let Some(length) = info.length {
                     chunked = false;
@@ -277,31 +285,20 @@ fn preview(req: Request, mut track: sources::Track) {
                 } else {
                     w.write_all(b"Transfer-Encoding: chunked\r\n")?;
                 }
-                if !info.range.is_empty() {
-                    write!(w, "Content-Range: {}\r\n", info.range)?
-                }
+                if !info.range.is_empty() { write!(w, "Content-Range: {}\r\n", info.range)? }
                 w.write_all(b"\r\n")?;
                 output = Some(w)
             }
             let w = output.as_mut().unwrap();
-            if chunked {
-                chunk(w, data)
-            } else {
-                w.write_all(data)?;
-                w.flush()
-            }
+            if chunked { chunk(w, data) } else { w.write_all(data)?; w.flush() }
         },
     );
-    if let Some(req) = request {
-        fail(req, 502, "试听源暂时不可用")
-    }
-    if result.is_ok()
-        && chunked
-        && let Some(w) = &mut output
-    {
+    if result.is_ok() && chunked && let Some(w) = &mut output {
         let _ = chunk(w, &[]);
     }
+    request
 }
+
 #[cfg(target_os = "windows")]
 fn reveal_windows(path: &Path) -> bool {
     use std::ffi::c_void;
@@ -563,7 +560,20 @@ fn api(st: &State, method: &str, path: &str, q: &str, body: V) -> Result<V> {
         }
         ("DELETE", p) if p.starts_with("downloads/") => st.jobs.lock().unwrap().cancel(&p[10..]),
         ("POST", "preview-check") => preview_check(st, &body),
-        ("DELETE", "local/folders") => Ok(json!({"ok":true})),
+        ("DELETE", "local/folders") => {
+            let path = db::expand(&std::env::var("SHIYIN_HOME").unwrap_or("~/.shiyin".into())).join("folders.txt");
+            let _ = fs::write(path, "");
+            Ok(json!({"ok":true}))
+        }
+        ("POST", "local/folders") => {
+            let dir = s(&body["path"]).to_string();
+            if dir.is_empty() || !Path::new(&dir).is_dir() { return Err("目录不存在".into()); }
+            let path = db::expand(&std::env::var("SHIYIN_HOME").unwrap_or("~/.shiyin".into())).join("folders.txt");
+            let mut lines = fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect::<Vec<_>>();
+            if !lines.contains(&dir) { lines.push(dir.clone()); }
+            let _ = fs::write(path, lines.join("\n"));
+            Ok(json!({"ok":true,"path":dir}))
+        }
         _ => Err("无此操作".into()),
     }
 }
@@ -609,35 +619,54 @@ fn preview_check(st: &State, body: &V) -> Result<V> {
 
 fn probe_preview(st: &State, uid: &str) -> bool {
     let mut t = match st.db.lock().unwrap().track(uid) { Ok(t) => t, Err(_) => return false };
-    sources::resolve(&mut t, false, true).is_ok()
+    sources::resolve(&mut t, true, true).is_ok() || sources::resolve(&mut t, false, false).is_ok()
 }
 
 fn local_songs(st: &State) -> V {
     let home = db::expand(&std::env::var("SHIYIN_HOME").unwrap_or("~/.shiyin".into()));
-    let dirs = vec![
+    let mut dirs = vec![
         db::expand(&std::env::var("SHIYIN_MUSIC_DIR").unwrap_or("~/Music/拾音".into())),
         db::expand("~/Music"),
-        home,
+        db::expand("~/Downloads"),
+        db::expand("~/Desktop"),
+        db::expand("~/Documents"),
+        db::expand("~"),
+        home.clone(),
     ];
+    // 用户通过「选目录」添加的文件夹
+    for line in fs::read_to_string(home.join("folders.txt")).unwrap_or_default().lines() {
+        let p = Path::new(line.trim());
+        if p.is_dir() { dirs.push(p.to_path_buf()); }
+    }
     let exts = ["mp3","flac","m4a","aac","ogg","opus","wav"];
     let mut items = Vec::new();
     let mut files = st.local.lock().unwrap();
-    for dir in dirs {
-        let Ok(rd) = fs::read_dir(&dir) else { continue };
-        for entry in rd.flatten().take(3000) {
+    fn walk(dir: &Path, depth: u32, exts: &[&str], label: &str,
+            files: &mut std::collections::HashMap<String, PathBuf>, items: &mut Vec<V>) {
+        if depth > 3 || items.len() >= 1000 { return; }
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for entry in rd.flatten() {
+            if items.len() >= 1000 { return; }
             let path = entry.path();
-            if !path.is_file() { continue; }
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-            if !exts.contains(&ext.as_str()) { continue; }
-            let name = path.file_stem().and_then(|e| e.to_str()).unwrap_or("未知曲目").to_string();
-            let id = format!("d:{}", path.to_string_lossy());
-            files.insert(id.clone(), path.clone());
-            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            items.push(json!({"id":id,"title":name,"artist_text":"本地音乐","album":"","duration":0,
-                "size":size,"ext":ext,"origin":dir.file_name().and_then(|e| e.to_str()).unwrap_or("本地")}));
-            if items.len() >= 1000 { break; }
+            if path.is_dir() {
+                walk(&path, depth + 1, exts, label, files, items);
+            } else if path.is_file() {
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                if !exts.contains(&ext.as_str()) { continue; }
+                let name = path.file_stem().and_then(|e| e.to_str()).unwrap_or("未知曲目").to_string();
+                let id = format!("d:{}", path.to_string_lossy());
+                files.insert(id.clone(), path.clone());
+                let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                items.push(json!({"id":id,"title":name,"artist_text":"本地音乐","album":"","duration":0,
+                    "size":size,"ext":ext,"origin":label}));
+            }
         }
-        if items.len() >= 1000 { break; }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for dir in dirs {
+        if !seen.insert(dir.clone()) { continue; }
+        let label = dir.file_name().and_then(|e| e.to_str()).unwrap_or("本地").to_string();
+        walk(&dir, 0, &exts, &label, &mut files, &mut items);
     }
     json!({"items":items,"folders":[],"count":items.len(),"permission":true})
 }

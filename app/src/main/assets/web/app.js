@@ -330,17 +330,20 @@ function bindGlobalEvents() {
     renderLocal();
   });
   $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs());
-  $("#pickFolderBtn").addEventListener("click", () => {
+  $("#pickFolderBtn").addEventListener("click", async () => {
     if (window.ShiYinNative?.pickFolder) {
       window.ShiYinNative.pickFolder();
-    } else if (window.musicDock) {
-      // 桌面端：自动扫描 ~/Music 与拾音目录
-      loadLocalSongs();
+    } else if (window.musicDock?.pickFolder) {
+      // 桌面端：原生目录选择器，选完后持久化并重新扫描
+      const path = await window.musicDock.pickFolder();
+      if (path) {
+        await api("api/local/folders", { method: "POST", body: JSON.stringify({ path }) });
+        loadLocalSongs();
+      }
     } else {
       toast("当前版本不支持选目录", "请使用拾音 Android 版。", "error");
     }
   });
-  if (window.musicDock) $("#pickFolderBtn").textContent = "扫描音乐";
   $("#clearFoldersBtn").addEventListener("click", async () => {
     await api("api/local/folders", { method: "DELETE", body: "{}" });
     loadLocalSongs();

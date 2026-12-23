@@ -194,7 +194,7 @@ static WKWebsiteDataStore *store(NSString *key) {
     [config.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"dock"];
     NSString *bridge=@"(()=>{const call=(action,key)=>window.webkit.messageHandlers.dock.postMessage({action,key});"
         "window.musicDock=Object.freeze({mac:true,tags:file=>call('tags',file.name.normalize('NFC')+':'+file.size),"
-        "open:key=>call('open',key),clear:key=>call('clear',key),onPlaylist:fn=>window.addEventListener('mdPlaylist',e=>fn(e.detail))});"
+        "open:key=>call('open',key),clear:key=>call('clear',key),pickFolder:()=>call('pickFolder',''),onPlaylist:fn=>window.addEventListener('mdPlaylist',e=>fn(e.detail))});"
         "document.addEventListener('mousedown',e=>{if(e.isTrusted && e.button===0 && e.target.closest('.topbar') && !e.target.closest('button,a,input'))call('drag','')});})();";
     [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:bridge injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     self.page=[[PickerView alloc] initWithFrame:NSZeroRect configuration:config];
@@ -256,6 +256,14 @@ static WKWebsiteDataStore *store(NSString *key) {
             md_free(raw);
             dispatch_async(dispatch_get_main_queue(),^{reply(result ?: @{},nil);});
         });return;
+    }
+    if([action isEqual:@"pickFolder"]){
+        NSOpenPanel *panel=[NSOpenPanel openPanel];
+        panel.canChooseDirectories=YES;panel.canChooseFiles=NO;panel.allowsMultipleSelection=NO;
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){
+            reply(result==NSModalResponseOK ? panel.URL.path : nil, nil);
+        }];
+        return;
     }
     NSDictionary *site=self.sites[key];
     if(!site){reply(nil,@"未知平台");return;}
