@@ -215,7 +215,8 @@ object LocalSongs {
         return uriById[id]
     }
 
+    /** Android WebView 的 <audio> 能稳定解码的格式；WMA/APE/AIFF 等 WebView 不支持，不扫进来 */
     private val AUDIO_EXT = setOf(
-        "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma", "ape", "aiff", "aif", "mp4",
+        "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav",
     )
 }

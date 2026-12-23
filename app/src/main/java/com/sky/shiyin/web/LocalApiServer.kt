@@ -866,12 +866,20 @@ object LocalApiServer {
         }
         val uri = Uri.parse(uriString)
         val total = contentLength(uri)
+        val ext = uriString.substringAfterLast('.', "mp3").substringBefore('?').lowercase()
+        val mime = app.contentResolver.getType(uri)?.takeIf { it.startsWith("audio/") } ?: mimeFor(ext)
         if (total <= 0) {
-            sendJson(out, 404, linkedMapOf("detail" to "音频文件已被移动或删除"))
+            // 部分 SAF 文档提供器拿不到长度，但仍可读：用 Connection: close 流式返回整文件
+            Logs.w("本地音频长度未知，改用整文件流：$id")
+            try {
+                writeStatus(out, 200, linkedMapOf("Content-Type" to mime, "Cache-Control" to "no-cache"))
+                app.contentResolver.openInputStream(uri)?.use { it.copyTo(out, 64 * 1024) }
+                out.flush()
+            } catch (e: Exception) {
+                Logs.w("本地音频流中断（未知长度）：${e.message}")
+            }
             return
         }
-        val ext = uriString.substringAfterLast('.', "mp3").substringBefore('?').lowercase()
-        val mime = mimeFor(ext)
         val range = parseRange(req.header("range"), total)
         try {
             if (range != null) {
@@ -900,7 +908,7 @@ object LocalApiServer {
             }
             out.flush()
         } catch (e: Exception) {
-            Logs.w("本地音频流中断：${e.message}")
+            Logs.w("本地音频流中断：$id ${e.message}")
         }
     }
 
@@ -1303,13 +1311,19 @@ object LocalApiServer {
     private fun copyRange(uri: Uri, start: Long, length: Long, out: OutputStream) {
         app.contentResolver.openInputStream(uri)?.use { input ->
             var skipped = 0L
+            val buffer = ByteArray(64 * 1024)
             while (skipped < start) {
                 val n = input.skip(start - skipped)
-                if (n <= 0) break
-                skipped += n
+                if (n > 0) {
+                    skipped += n
+                    continue
+                }
+                // SAF / 某些文档提供器的流不支持 skip（返回 0），必须老老实实读掉
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), start - skipped).toInt())
+                if (read <= 0) return@use
+                skipped += read
             }
             var remaining = length
-            val buffer = ByteArray(64 * 1024)
             while (remaining > 0) {
                 val want = minOf(buffer.size.toLong(), remaining).toInt()
                 val read = input.read(buffer, 0, want)
@@ -1343,7 +1357,9 @@ object LocalApiServer {
         "ogg" -> "audio/ogg"
         "wav" -> "audio/wav"
         "wma" -> "audio/x-ms-wma"
-        "aiff" -> "audio/aiff"
+        "aiff", "aif" -> "audio/aiff"
+        "opus" -> "audio/ogg"
+        "mp4" -> "audio/mp4"
         else -> "audio/mpeg"
     }
 }
