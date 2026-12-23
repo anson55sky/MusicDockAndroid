@@ -180,21 +180,32 @@ function toast(title, message = "", kind = "info", timeout = 4200) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
-  let payload = {};
+  const { timeout = 60000, ...rest } = options;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    payload = await response.json();
-  } catch {
-    payload = {};
+    const response = await fetch(path, {
+      headers: { "Content-Type": "application/json", ...(rest.headers || {}) },
+      ...rest,
+      signal: rest.signal || controller.signal,
+    });
+    let payload = {};
+    try {
+      payload = await response.json();
+    } catch {
+      payload = {};
+    }
+    if (!response.ok) {
+      const detail = typeof payload.detail === "string" ? payload.detail : `请求失败（${response.status}）`;
+      throw new Error(detail);
+    }
+    return payload;
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("请求超时，请稍后重试");
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) {
-    const detail = typeof payload.detail === "string" ? payload.detail : `请求失败（${response.status}）`;
-    throw new Error(detail);
-  }
-  return payload;
 }
 
 /* ---------- 启动 ---------- */
@@ -1801,25 +1812,101 @@ function renderLocal() {
   container.replaceChildren(...list.map(localRow));
 }
 
+let localPollTimer = null;
+function stopLocalPoll() {
+  if (localPollTimer) { clearInterval(localPollTimer); localPollTimer = null; }
+}
+
+function showLocalProgress(stage, scanned, total, count) {
+  const box = $("#localScanProgress");
+  if (!box) return;
+  box.hidden = false;
+  const pct = total > 0 ? Math.min(100, Math.round(scanned / total * 100)) : 0;
+  const fill = el("div", { class: "scan-progress-fill" + (total > 0 ? " determined" : "") });
+  if (total > 0) fill.style.width = Math.max(4, pct) + "%";
+  box.replaceChildren(
+    el("div", { class: "scan-progress" },
+      el("span", { class: "scan-spinner" }),
+      el("div", { class: "scan-progress-info" },
+        el("strong", { text: stage || "正在扫描本地歌曲" }),
+        el("small", { text: total > 0
+          ? `已检查 ${scanned}/${total} · 已找到 ${count} 首`
+          : `已找到 ${count} 首，正在继续读取…` }),
+        el("div", { class: "scan-progress-bar" }, fill)
+      ),
+      el("span", { class: "scan-pct", text: total > 0 ? pct + "%" : "" })
+    )
+  );
+}
+
+function hideLocalProgress() {
+  const box = $("#localScanProgress");
+  if (box) box.hidden = true;
+}
+
+function applyLocalPayload(payload) {
+  state.localSongs = payload.items || [];
+  state.localPermission = payload.permission !== false;
+  const folders = payload.folders || [];
+  $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
+    (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");
+}
+
 async function loadLocalSongs(force = false) {
-  // 已进入过「本地」页且后端结果新鲜时直接复用，不重复全盘扫描
-  if (!force && state.localLoaded) {
-    renderLocal();
-    return;
-  }
+  // 已进入过「本地」页且后端结果新鲜时直接复用，不重复扫描
+  if (!force && state.localLoaded) { renderLocal(); return; }
+  stopLocalPoll();
   const container = $("#localList");
-  container.replaceChildren(...Array.from({ length: 4 }, () => skeletonRow(0)));
+  container.replaceChildren(...Array.from({ length: 3 }, () => skeletonRow(0)));
+  showLocalProgress("正在读取本地歌曲", 0, 0, state.localSongs.length);
   try {
-    const payload = await api("api/local" + (force ? "?refresh=1" : ""));
-    state.localSongs = payload.items || [];
-    state.localPermission = payload.permission !== false;
-    state.localLoaded = true;
-    const folders = payload.folders || [];
-    $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
-      (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");
-    renderLocal();
+    const payload = await api("api/local" + (force ? "?refresh=1" : ""), { timeout: 15000 });
+    applyLocalPayload(payload);
+    if (!payload.scanning) {
+      state.localLoaded = true;
+      hideLocalProgress();
+      renderLocal();
+      return;
+    }
+    // 后台扫描中：轮询进度，完成后自动刷新结果
+    const p = payload.progress || {};
+    showLocalProgress(p.stage || "正在扫描本地歌曲", p.scanned || 0, p.total || 0, state.localSongs.length);
+    const started = Date.now();
+    localPollTimer = setInterval(async () => {
+      try {
+        const prog = await api("api/local/progress", { timeout: 8000 });
+        if (prog.running) {
+          showLocalProgress(prog.stage, prog.scanned || 0, prog.total || 0, prog.count || 0);
+          if (Date.now() - started > 30000) {
+            stopLocalPoll();
+            hideLocalProgress();
+            renderLocal();
+            toast("扫描耗时较长", "已显示当前结果，可点「扫描」重试。", "error");
+          }
+          return;
+        }
+        stopLocalPoll();
+        const final = await api("api/local", { timeout: 15000 });
+        applyLocalPayload(final);
+        state.localLoaded = true;
+        hideLocalProgress();
+        renderLocal();
+      } catch (error) {
+        stopLocalPoll();
+        hideLocalProgress();
+        renderLocal();
+        toast("扫描中断", error.message, "error");
+      }
+    }, 350);
   } catch (error) {
-    container.replaceChildren(el("div", { class: "blank-state" }, el("p", { text: "扫描失败：" + error.message })));
+    hideLocalProgress();
+    container.replaceChildren(
+      el("div", { class: "blank-state" },
+        el("h2", { text: "扫描失败" }),
+        el("p", { text: error.message }),
+        el("button", { type: "button", class: "btn btn-primary", onclick: () => loadLocalSongs(true) }, "重试")
+      )
+    );
   }
 }
 

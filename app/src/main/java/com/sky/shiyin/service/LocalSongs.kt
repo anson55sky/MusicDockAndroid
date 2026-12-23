@@ -4,8 +4,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.provider.MediaStore
 import com.sky.shiyin.core.Logs
 import java.nio.charset.Charset
@@ -54,6 +52,23 @@ object LocalSongs {
 
     private val uriById = ConcurrentHashMap<String, String>()
 
+    data class ScanProgress(
+        val running: Boolean = false,
+        val stage: String = "",
+        val scanned: Int = 0,
+        val total: Int = 0,
+    )
+
+    @Volatile
+    var progress: ScanProgress = ScanProgress()
+        private set
+
+    /** 允许的容器 MIME；MediaStore 有该列时直接过滤，避免逐首打开文件。 */
+    private val AUDIO_MIME = setOf(
+        "audio/mpeg", "audio/flac", "audio/mp4", "audio/aac", "audio/ogg",
+        "audio/opus", "audio/x-wav", "audio/wav", "audio/x-m4a", "audio/mp4a-latm",
+    )
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun folders(context: Context): List<String> {
@@ -71,11 +86,14 @@ object LocalSongs {
         prefs(context).edit().remove(KEY_TREES).apply()
     }
 
-    /** 全量扫描；返回最多 MAX_FILES 首，按标题排序。 */
-    fun scan(context: Context): List<Song> {
+    /** 全量扫描；返回最多 MAX_FILES 首，按标题排序。不逐首打开文件，避免慢速/损坏文件卡死。 */
+    fun scan(context: Context, report: (stage: String, scanned: Int, total: Int) -> Unit = { _, _, _ -> }): List<Song> {
         val result = ArrayList<Song>()
-        uriById.clear()
+        val newUriMap = ConcurrentHashMap<String, String>()
         val seen = HashSet<String>()
+        val started = System.currentTimeMillis()
+        progress = ScanProgress(true, "正在读取设备存储", 0, 0)
+        try {
 
         // 1) MediaStore 全盘音频
         val projection = arrayOf(
@@ -86,6 +104,7 @@ object LocalSongs {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.MIME_TYPE,
         )
         try {
             context.contentResolver.query(
@@ -102,17 +121,23 @@ object LocalSongs {
                 val idxDur = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
                 val idxSize = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
                 val idxName = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                val idxMime = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
+                val total = cursor.count
+                var scanned = 0
                 while (cursor.moveToNext() && result.size < MAX_FILES) {
+                    scanned++
+                    if (scanned % 100 == 0) report("正在读取设备存储", result.size, total)
                     if (idxId < 0) continue
                     val mediaId = cursor.getLong(idxId)
                     val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId)
                     val name = repair(if (idxName >= 0) cursor.getString(idxName) ?: "" else "")
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext.isNotEmpty() && !AUDIO_EXT.contains(ext)) continue
+                    val mime = if (idxMime >= 0) cursor.getString(idxMime) ?: "" else ""
+                    if (mime.isNotEmpty() && !AUDIO_MIME.contains(mime.lowercase()) && !mime.startsWith("audio/")) continue
                     val id = "m:$mediaId"
                     if (!seen.add(id)) continue
-                    if (!playableAudio(context, uri)) continue
-                    uriById[id] = uri.toString()
+                    newUriMap[id] = uri.toString()
                     val rawTitle = repair(if (idxTitle >= 0) cursor.getString(idxTitle) ?: "" else "")
                     val fallbackTitle = name.substringBeforeLast('.')
                     // TITLE 若仍含替换字符，优先用文件名（文件名字节通常更完整）
@@ -137,15 +162,26 @@ object LocalSongs {
         }
 
         // 2) SAF 自选目录（直接用 DocumentsContract，不引入 documentfile 依赖）
-        for (tree in folders(context)) {
+        val trees = folders(context)
+        for ((index, tree) in trees.withIndex()) {
             if (result.size >= MAX_FILES) break
+            report("正在扫描自选目录 ${index + 1}/${trees.size}", result.size, trees.size)
             val treeUri = runCatching { Uri.parse(tree) }.getOrNull() ?: continue
             val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: continue
             val label = repair(rootId.substringAfterLast(':', rootId)).ifEmpty { "自选目录" }
-            walkTree(context, treeUri, rootId, 0, label, result, seen)
+            walkTree(context, treeUri, rootId, 0, label, result, seen, newUriMap) { scanned ->
+                report("正在扫描自选目录 ${index + 1}/${trees.size}", result.size, scanned)
+            }
         }
 
+        uriById.clear()
+        uriById.putAll(newUriMap)
+        progress = ScanProgress(false, "扫描完成", result.size, result.size)
+        Logs.i("本地扫描完成：${result.size} 首，耗时 ${System.currentTimeMillis() - started}ms")
         return result
+        } finally {
+            if (progress.running) progress = progress.copy(running = false)
+        }
     }
 
     private fun walkTree(
@@ -156,6 +192,8 @@ object LocalSongs {
         label: String,
         out: MutableList<Song>,
         seen: HashSet<String>,
+        uriMap: ConcurrentHashMap<String, String>,
+        report: (scanned: Int) -> Unit,
     ) {
         if (depth > 8 || out.size >= MAX_FILES) return
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
@@ -179,13 +217,14 @@ object LocalSongs {
             Logs.w("目录读取失败：$parentDocId（${e.message}）")
             return
         }
-        for (row in rows) {
+        for ((i, row) in rows.withIndex()) {
             if (out.size >= MAX_FILES) return
+            if (i % 50 == 0) report(rows.size)
             val docId = row[0] ?: continue
             val name = repair(row[1])
             val mime = row[2] ?: ""
             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                walkTree(context, treeUri, docId, depth + 1, label, out, seen)
+                walkTree(context, treeUri, docId, depth + 1, label, out, seen, uriMap, report)
                 continue
             }
             val ext = name.substringAfterLast('.', "").lowercase()
@@ -193,8 +232,7 @@ object LocalSongs {
             val id = "f:$docId"
             if (!seen.add(id)) continue
             val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-            if (!playableAudio(context, uri)) continue
-            uriById[id] = uri.toString()
+            uriMap[id] = uri.toString()
             out.add(
                 Song(
                     id = id,
@@ -221,28 +259,6 @@ object LocalSongs {
         scan(context)
         return uriById[id]
     }
-
-    /** 用 MediaExtractor 校验文件真实音频编码；扩展名骗人、损坏或 WebView 不支持的直接跳过 */
-    private fun playableAudio(context: Context, uri: Uri): Boolean {
-        val extractor = MediaExtractor()
-        return try {
-            extractor.setDataSource(context, uri, null)
-            for (i in 0 until extractor.trackCount) {
-                val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime in SUPPORTED_MIME) return true
-            }
-            false
-        } catch (e: Exception) {
-            false
-        } finally {
-            runCatching { extractor.release() }
-        }
-    }
-
-    private val SUPPORTED_MIME = setOf(
-        "audio/mpeg", "audio/flac", "audio/mp4", "audio/aac", "audio/ogg",
-        "audio/opus", "audio/x-wav", "audio/wav", "audio/x-m4a",
-    )
 
     /** Android WebView 的 <audio> 能稳定解码的格式；WMA/APE/AIFF 等 WebView 不支持，不扫进来 */
     /**

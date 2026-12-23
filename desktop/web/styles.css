@@ -1116,3 +1116,23 @@ body.drawer-open .toasts { right: 486px; }
 
 /* 更新弹窗说明 */
 .update-notes { white-space: pre-wrap; word-break: break-word; font-size:12px; line-height:1.6; max-height:220px; overflow:auto; margin:10px 0 0; opacity:.85; }
+
+/* 本地扫描动态进度 */
+.scan-progress { display:flex; align-items:center; gap:12px; padding:12px 16px; margin-bottom:12px;
+  border:1px solid var(--line, rgba(255,255,255,.12)); border-radius:var(--radius-sm, 14px);
+  background:rgba(255,255,255,.04); }
+.scan-spinner { width:18px; height:18px; flex:none; border-radius:50%;
+  border:2px solid rgba(255,255,255,.16); border-top-color:var(--accent, #5eead4);
+  animation:shiyin-spin .75s linear infinite; }
+@keyframes shiyin-spin { to { transform:rotate(360deg); } }
+.scan-progress-info { flex:1; min-width:0; }
+.scan-progress-info strong { display:block; font-size:13px; font-weight:600; }
+.scan-progress-info small { display:block; font-size:11px; margin-top:2px; color:var(--muted, #9aa3b5); }
+.scan-progress-bar { height:4px; border-radius:99px; background:rgba(255,255,255,.08);
+  overflow:hidden; margin-top:8px; }
+.scan-progress-fill { height:100%; width:32%; border-radius:99px;
+  background:linear-gradient(90deg, #38bdf8, #a855f7);
+  animation:shiyin-indeterminate 1.3s ease-in-out infinite; }
+.scan-progress-fill.determined { animation:none; transition:width .3s ease; }
+@keyframes shiyin-indeterminate { 0% { transform:translateX(-100%); } 100% { transform:translateX(320%); } }
+.scan-pct { font-size:12px; color:var(--muted, #9aa3b5); font-variant-numeric:tabular-nums; }

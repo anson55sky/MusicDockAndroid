@@ -373,6 +373,7 @@ object LocalApiServer {
 
             // ---- 本地歌曲（设备扫描 + 自选目录） ----
             path == "/api/local" -> handleLocalSongs(req, out)
+            path == "/api/local/progress" -> handleLocalProgress(out)
             path == "/api/local/stream" -> handleLocalStream(req, out)
             path == "/api/local/folders" && req.method == "DELETE" -> {
                 LocalSongs.clearFolders(app)
@@ -844,32 +845,81 @@ object LocalApiServer {
     // ---------------------------------------------------------------- 本地歌曲
 
     private var localCacheAt = 0L
-    private var localCachePayload: Map<String, Any?> = emptyMap()
+    @Volatile private var localCachePayload: Map<String, Any?> = emptyMap()
+    @Volatile private var localScanning = false
+    private val localScanLock = Any()
 
-    private fun handleLocalSongs(req: Request, out: OutputStream) {
-        val now = System.currentTimeMillis()
-        val refresh = req.param("refresh") == "1"
-        if (!refresh && now - localCacheAt < 60_000L && localCachePayload.isNotEmpty()) {
-            sendJson(out, 200, localCachePayload)
-            return
-        }
-        val songs = runCatching { LocalSongs.scan(app) }.getOrDefault(emptyList())
+    private fun audioPermissionGranted(): Boolean {
         val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        val granted = ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
-        Logs.i("本地歌曲扫描：${songs.size} 首，音频权限=$granted，目录=${LocalSongs.folders(app).size}")
-        val payload = linkedMapOf<String, Any?>(
-            "items" to songs.map { it.toMap() },
-            "folders" to LocalSongs.folders(app),
-            "count" to songs.size,
-            "permission" to granted,
+        return ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** 立即返回当前缓存与扫描状态，绝不等待全盘扫描。 */
+    private fun localPayload(): Map<String, Any?> {
+        val p = LocalSongs.progress
+        return LinkedHashMap<String, Any?>().apply {
+            putAll(localCachePayload)
+            put("permission", audioPermissionGranted())
+            put("scanning", localScanning)
+            put("progress", linkedMapOf(
+                "running" to (localScanning || p.running),
+                "stage" to p.stage,
+                "scanned" to p.scanned,
+                "total" to p.total,
+            ))
+        }
+    }
+
+    /** 后台线程执行扫描，完成后写缓存；前端通过 /api/local/progress 轮询进度。 */
+    private fun startLocalScan() {
+        synchronized(localScanLock) {
+            if (localScanning) return
+            localScanning = true
+        }
+        thread(isDaemon = true, name = "shiyin-local-scan") {
+            try {
+                val songs = LocalSongs.scan(app)
+                val payload = linkedMapOf<String, Any?>(
+                    "items" to songs.map { it.toMap() },
+                    "folders" to LocalSongs.folders(app),
+                    "count" to songs.size,
+                    "permission" to audioPermissionGranted(),
+                    "scanned_at" to System.currentTimeMillis(),
+                )
+                localCachePayload = payload
+                localCacheAt = System.currentTimeMillis()
+                Logs.i("本地歌曲后台扫描完成：${songs.size} 首")
+            } catch (e: Exception) {
+                Logs.w("本地歌曲后台扫描失败：${e::class.simpleName}: ${e.message}")
+            } finally {
+                localScanning = false
+            }
+        }
+    }
+
+    private fun handleLocalSongs(req: Request, out: OutputStream) {
+        val refresh = req.param("refresh") == "1"
+        val stale = System.currentTimeMillis() - localCacheAt >= 60_000L
+        if (refresh || stale || localCachePayload.isEmpty()) startLocalScan()
+        sendJson(out, 200, localPayload())
+    }
+
+    private fun handleLocalProgress(out: OutputStream) {
+        val p = LocalSongs.progress
+        sendJson(
+            out, 200, linkedMapOf(
+                "running" to (localScanning || p.running),
+                "stage" to p.stage,
+                "scanned" to p.scanned,
+                "total" to p.total,
+                "count" to (localCachePayload["count"] ?: 0),
+                "has_cache" to localCachePayload.isNotEmpty(),
+            ),
         )
-        localCachePayload = payload
-        localCacheAt = now
-        sendJson(out, 200, payload)
     }
 
     /** 与曲库流一样支持 Range，本地 <audio> 才能拖动进度。 */

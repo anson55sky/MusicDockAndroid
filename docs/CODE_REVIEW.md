@@ -42,3 +42,12 @@
 
 - `/api/update`：查询 GitHub 最新 Release，6 小时缓存 + 8 秒超时 + 失败静默，对比 `Config.VERSION`
 - 前端 `checkUpdate()`：发现新版本弹窗，提供「立即更新」（打开 Release 页）与「暂不更新」（记住忽略版本）
+
+## 三轮审查（真机反馈「部分用户本地扫描卡在骨架屏」）
+
+| 级别 | 位置 | 问题 | 修复 |
+|---|---|---|---|
+| 致命 | `LocalSongs.playableAudio` | 对每首歌同步调用 `MediaExtractor.setDataSource(context, uri, null)` 逐首校验真实编码；在慢速 SD 卡、云盘挂载、损坏或特殊容器文件上可能长时间阻塞，累加到几百首时扫描数分钟不返回 | 取消逐首打开文件：MediaStore 用 `MIME_TYPE` 列 + 扩展名白名单过滤，SAF 用 `COLUMN_MIME_TYPE` 过滤；不兼容编码由播放时前端自动隐藏兜底 |
+| 严重 | `LocalApiServer.handleLocalSongs` | 扫描在 HTTP 请求线程同步执行且无超时，前端 `api()` 也无超时，后端一旦阻塞前端骨架屏永久停留 | 扫描移到后台守护线程，接口立即返回当前缓存与 `scanning` 状态；新增 `GET /api/local/progress` 供前端轮询；前端 `api()` 加 AbortController 超时（本地接口 15s） |
+| 警告 | `LocalSongs.uriById.clear()` | 扫描开始时清空 URI 映射，扫描中播放的本地歌曲可能找不到 URI | 改为构建新 map、完成后整体替换；`scan` 加 try/finally 确保进度状态复位 |
+| 警告 | 骨架屏无进度反馈 | 4 行静态骨架屏，用户无法分辨「正在扫描」还是「卡死」 | 新增动态进度卡片：旋转指示器、阶段文案、已检查/已找到数量、动态进度条，30 秒自动降级提示并可重试 |
