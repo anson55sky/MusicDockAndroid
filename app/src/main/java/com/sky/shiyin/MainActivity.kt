@@ -49,8 +49,7 @@ import java.util.concurrent.TimeUnit
  *
  * 启动流程（全部自动，不需要用户点按钮）：
  * 1. 同步启动本地 HTTP 服务
- * 2. **在界面线程之外跑一遍完整 HTTP 自检**：/api/health、/、/static/styles.css、/static/app.js
- * 3. 自检通过 → 自动切到 WebView；自检失败 → 把每一项的状态直接显示在屏幕上
+ * 2. 直接进入 WebView，自检在后台执行并写日志；只有自检失败才显示诊断面板
  *
  * 为什么要这么设计：
  * 之前几轮排查的最大障碍是「黑屏」没有任何信息量——服务没起来、WebView 连不上、
@@ -216,25 +215,21 @@ class MainActivity : AppCompatActivity() {
         .build()
 
     private fun runSelfTestAndMaybeEnter() {
-        reportText.text = "正在自检…\n\n（约需 3~5 秒）"
-        reportPanel.visibility = View.VISIBLE
-
+        // 正常启动直接进 WebView，不再显示自检面板；自检仅在后台跑并写日志，失败才显示诊断页
+        enterWebView()
         lifecycleScope.launch {
             val report = runSelfTest()
-            reportText.text = report
             Logs.i("自检完成：\n$report")
-
-            if (report.contains("结论：通过")) {
-                // 自检全绿，自动进入界面
-                delay(400L)
-                enterWebView()
+            if (!report.contains("结论：通过")) {
+                reportText.text = report
+                runOnUiThread { reportPanel.visibility = View.VISIBLE }
             }
         }
     }
 
     private suspend fun runSelfTest(): String = withContext(Dispatchers.IO) {
         val sb = StringBuilder()
-        sb.appendLine("MusicDock 自检")
+        sb.appendLine("拾音 自检")
         sb.appendLine("==================")
         sb.appendLine("包名：$packageName")
         sb.appendLine("Android：${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

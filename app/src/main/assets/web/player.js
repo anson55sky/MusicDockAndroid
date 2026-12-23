@@ -479,7 +479,12 @@ function initPlayer() {
   audio.onerror = () => {
     nativePlaying(false);
     if (!state.playing) return;
-    toast("无法播放", state.playing.kind === "preview" ? "这个音源暂时没有公开试听，请切换音源。" : "请检查文件位置和音频格式。", "error");
+    if (state.playing.kind === "preview" && state.playing.uid) {
+      if (typeof markUnplayable === "function") markUnplayable(state.playing.uid);
+      toast("无法试听", "这个音源暂时没有公开试听，已自动筛选，请换一首或切换音源。", "error");
+    } else {
+      toast("无法播放", "请检查文件位置和音频格式。", "error");
+    }
   };
   if ("mediaSession" in navigator) {
     for (const [key,fn] of Object.entries({play:playAudio,pause:() => audio.pause(),previoustrack:() => advance(-1),nexttrack:() => advance(1)})) {

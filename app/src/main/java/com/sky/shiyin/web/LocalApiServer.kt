@@ -23,6 +23,8 @@ import com.sky.shiyin.service.Tagging
 import com.sky.shiyin.sources.Mirrors
 import com.sky.shiyin.sources.SourceError
 import com.sky.shiyin.sources.Sources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
@@ -379,6 +381,7 @@ object LocalApiServer {
 
             // ---- 更新检查 ----
             path == "/api/update" -> handleUpdateCheck(out)
+            path == "/api/preview-check" && req.method == "POST" -> handlePreviewCheck(req, out)
 
             // ---- 其它 ----
             path == "/api/open-folder" -> handleOpenFolder(out)
@@ -914,6 +917,84 @@ object LocalApiServer {
         } catch (e: Exception) {
             Logs.w("本地音频流中断：$id ${e.message}")
         }
+    }
+
+    // ---------------------------------------------------------------- 试听预检（自动筛选不可播歌曲）
+
+    private data class ProbeCache(val ok: Boolean, val at: Long)
+    private val probeCache = java.util.concurrent.ConcurrentHashMap<String, ProbeCache>()
+    private val probeGate = Mutex()
+
+    /**
+     * POST /api/preview-check {"uids": [...]}
+     *
+     * 后台并发探测每首歌能否解析出公开试听地址（只 resolve，不下载音频），
+     * 前端据此把「没有公开试听」的歌曲从结果中自动隐藏。缓存 15 分钟，最多 20 首/次。
+     */
+    private fun handlePreviewCheck(req: Request, out: OutputStream) {
+        val payload = try {
+            JSONObject(String(req.body, Charsets.UTF_8))
+        } catch (e: Exception) {
+            sendJson(out, 400, linkedMapOf("detail" to "请求体不是合法 JSON"))
+            return
+        }
+        val array = payload.optJSONArray("uids")
+        val uids = mutableListOf<String>()
+        if (array != null) {
+            for (i in 0 until minOf(array.length(), 20)) {
+                array.optString(i, "").takeIf { it.isNotEmpty() }?.let { uids.add(it) }
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        val results = LinkedHashMap<String, Boolean>()
+        val todo = mutableListOf<String>()
+        for (uid in uids) {
+            val hit = probeCache[uid]
+            if (hit != null && now - hit.at < 15 * 60_000L) {
+                results[uid] = hit.ok
+            } else {
+                todo.add(uid)
+            }
+        }
+
+        if (todo.isNotEmpty()) {
+            runBlocking {
+                // 限制并发，避免把音源打爆触发限流
+                probeGate.withLock {
+                    todo.chunked(3).forEach { batch ->
+                        batch.map { uid ->
+                            async(Dispatchers.IO) {
+                                val ok = try {
+                                    val track = app.search.get(uid)
+                                    val source = track?.let { runCatching { Sources.get(it.source) }.getOrNull() }
+                                    if (track == null || source == null) {
+                                        false
+                                    } else {
+                                        withTimeoutOrNull(6_000L) {
+                                            try {
+                                                source.resolve(track, false)
+                                                true
+                                            } catch (e: Exception) {
+                                                false
+                                            }
+                                        } ?: false
+                                    }
+                                } catch (e: Exception) {
+                                    false
+                                }
+                                probeCache[uid] = ProbeCache(ok, System.currentTimeMillis())
+                                uid to ok
+                            }
+                        }.forEach { deferred ->
+                            val (uid, ok) = deferred.await()
+                            results[uid] = ok
+                        }
+                    }
+                }
+            }
+        }
+        sendJson(out, 200, linkedMapOf("results" to results, "checked" to results.size))
     }
 
     // ---------------------------------------------------------------- 更新检查

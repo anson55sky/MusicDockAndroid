@@ -28,6 +28,8 @@ const state = {
   enabled: new Set(),
   results: new Map(),
   order: [],
+  unplayable: new Set((() => { try { return JSON.parse(localStorage.getItem("shiyin.unplayable") || "[]"); } catch { return []; } })()),
+  hideUnplayable: localStorage.getItem("shiyin.hideUnplayable") !== "0",
   selected: new Set(),
   quality: "lossless",
   search: {
@@ -309,6 +311,15 @@ function bindGlobalEvents() {
   $("#libraryFolderBtn").addEventListener("click", openMusicFolder);
   $("#openFolderBtn").addEventListener("click", openMusicFolder);
 
+  $("#hideUnplayableBtn").addEventListener("click", () => {
+    state.hideUnplayable = !state.hideUnplayable;
+    localStorage.setItem("shiyin.hideUnplayable", state.hideUnplayable ? "1" : "0");
+    $("#hideUnplayableBtn").textContent = state.hideUnplayable ? "已隐藏无法试听" : "显示全部";
+    renderResults();
+    updateSearchMeta();
+  });
+  $("#hideUnplayableBtn").textContent = state.hideUnplayable ? "已隐藏无法试听" : "显示全部";
+
   $("#libraryFilter").addEventListener("input", (event) => {
     state.libraryFilter = event.target.value.trim();
     renderLibrary();
@@ -555,7 +566,41 @@ function toggleSource(key) {
 /* ---------- 搜索 ---------- */
 
 function visibleResults() {
-  return state.order.map((uid) => state.results.get(uid)).filter(Boolean);
+  return state.order.map((uid) => state.results.get(uid)).filter(Boolean)
+    .filter(item => !state.hideUnplayable || !state.unplayable.has(item.uid));
+}
+
+function markUnplayable(uid) {
+  if (!uid) return;
+  state.unplayable.add(uid);
+  if (state.unplayable.size > 500) {
+    state.unplayable = new Set([...state.unplayable].slice(-500));
+  }
+  try { localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable])); } catch {}
+  if (state.view === "search") renderResults();
+}
+
+let preflightToken = 0;
+async function preflightResults() {
+  const token = ++preflightToken;
+  const uids = state.order.slice(0, 20).filter(uid => !state.unplayable.has(uid));
+  if (!uids.length) return;
+  try {
+    const payload = await api("api/preview-check", {
+      method: "POST", body: JSON.stringify({ uids }),
+    });
+    if (token !== preflightToken) return;
+    const map = payload.results || {};
+    let hidden = 0;
+    for (const [uid, ok] of Object.entries(map)) {
+      if (ok === false && !state.unplayable.has(uid)) { state.unplayable.add(uid); hidden++; }
+    }
+    if (hidden) {
+      try { localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable].slice(-500))); } catch {}
+      if (state.view === "search") renderResults();
+      updateSearchMeta();
+    }
+  } catch {}
 }
 
 function runSearch(keyword) {
@@ -685,6 +730,7 @@ function finishSearch(message = "") {
   renderSourceBoard();
   renderResults();
   updateSearchMeta(message);
+  preflightResults();
   if (!state.order.length) {
     toast("没有找到结果", "换个关键词，或者少开几个音源再试。", "error");
   }
@@ -716,6 +762,10 @@ function updateSearchMeta(message = "") {
           title: failed.map(([key, value]) => `${sourceMeta(key).name}: ${value.error}`).join("\n"),
         })
       );
+    }
+    if (state.hideUnplayable && state.unplayable.size) {
+      const hidden = state.order.filter(uid => state.unplayable.has(uid)).length;
+      if (hidden) meta.append(el("span", { text: `已隐藏 ${hidden} 首无法试听` }));
     }
     if (message) meta.append(el("span", { text: message }));
   }
