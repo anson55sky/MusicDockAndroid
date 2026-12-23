@@ -4,16 +4,16 @@
 
 | 平台 | 系统 WebView | 产物 | 本机可否构建 |
 |---|---|---|---|
-| macOS 14+（Apple 芯片） | WKWebView | `ShiYin.app` / DMG / ZIP | ✅ 已在本机构建并验证 |
+| macOS 14+（Apple 芯片） | WKWebView | `拾音.app` / DMG / ZIP | ✅ 已在本机构建并验证 |
 | Windows 10/11 | WebView2 | `ShiYin.exe` + 便携 ZIP + 安装包 | 需在 Windows 电脑上构建（本机 macOS 无法交叉编译 WebView2 应用） |
 
 ## macOS
 
 ```bash
 cd desktop/native
-./build.sh      # 生成 ../dist/rust/ShiYin.app（约 3.9 MB，临时签名）
+./build.sh      # 生成 ../dist/rust/拾音.app（约 3.9 MB，临时签名）
 ./package.sh    # 生成 DMG、ZIP 与 SHA256SUMS.txt（Apple 芯片）
-open ../dist/rust/ShiYin.app
+open ../dist/rust/拾音.app
 ```
 
 - 应用使用临时 ad-hoc 签名，未做 Apple 公证；若 macOS 拦截，右键 →「打开」即可
@@ -48,3 +48,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\build_desk
 cd desktop/native
 cargo test --locked
 ```
+
+## 应用显示名
+
+- macOS：`CFBundleName` 与 `CFBundleDisplayName` 均为「拾音」，包目录为 `拾音.app`，桌面 / 启动台 / Dock 显示中文名（压缩包文件名仍为英文 `ShiYin-<version>-macOS-<arch>`，避免下载乱码）
+- Windows：安装包生成的桌面快捷方式、开始菜单项、卸载项均显示「拾音」；程序文件仍为 `ShiYin.exe`

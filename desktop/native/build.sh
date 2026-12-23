@@ -9,7 +9,7 @@ out=../dist/rust
 mkdir -p "$out"
 stage="$(mktemp -d "$out/.build.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/ShiYin.app"
+app="$stage/拾音.app"
 res="$app/Contents/Resources"
 mkdir -p "$res/web" "$app/Contents/MacOS"
 cp "${CARGO_TARGET_DIR:-target}/release/ShiYin" "$app/Contents/MacOS/ShiYin"
@@ -22,6 +22,7 @@ rm -f "$stage/shiyin.iconset"/icon_512x512*.png
 iconutil -c icns "$stage/shiyin.iconset" -o "$res/shiyin.icns"
 codesign -s - --force --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
-if [[ -e "$out/ShiYin.app" ]]; then mv "$out/ShiYin.app" "$stage/previous.app"; fi
-mv "$app" "$out/ShiYin.app"
-du -sh "$out/ShiYin.app"
+rm -rf "$out/ShiYin.app"
+if [[ -e "$out/拾音.app" ]]; then mv "$out/拾音.app" "$stage/previous.app"; fi
+mv "$app" "$out/拾音.app"
+du -sh "$out/拾音.app"

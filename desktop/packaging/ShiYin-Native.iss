@@ -18,20 +18,20 @@ RestartApplications=no
 AppId={{C3F18B74-5A21-4E9D-8B62-1D7A5E0F3C92}
 AppName={#AppName} {#AppNameCn}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppNameCn} {#AppVersion}
+AppVerName={#AppNameCn} {#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}
 AppUpdatesURL={#AppUrl}
 DefaultDirName={localappdata}\Programs\{#AppName}
-DefaultGroupName={#AppName}
+DefaultGroupName={#AppNameCn}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist\installer
 OutputBaseFilename={#AppName}-Setup-{#AppVersion}
 SetupIconFile=shiyin.ico
 UninstallDisplayIcon={app}\shiyin.ico
-UninstallDisplayName={#AppName} {#AppNameCn}
+UninstallDisplayName={#AppNameCn}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -64,15 +64,15 @@ Type: files; Name: "{app}\version"
 Source: "..\dist\native\ShiYin\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{group}\{#AppName} {#AppNameCn}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\shiyin.ico"
-Name: "{group}\卸载 {#AppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName} {#AppNameCn}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\shiyin.ico"; Tasks: desktopicon
+Name: "{group}\{#AppNameCn}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\shiyin.ico"
+Name: "{group}\卸载 {#AppNameCn}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppNameCn}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\shiyin.ico"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "立即启动 {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "立即启动 {#AppNameCn}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"

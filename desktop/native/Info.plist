@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 <key>CFBundleIdentifier</key><string>com.sky.shiyin.desktop</string>
-<key>CFBundleName</key><string>ShiYin</string>
+<key>CFBundleName</key><string>拾音</string>
 <key>CFBundleDisplayName</key><string>拾音</string>
 <key>CFBundleExecutable</key><string>ShiYin</string>
 <key>CFBundleIconFile</key><string>shiyin.icns</string>
