@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.provider.MediaStore
 import com.sky.shiyin.core.Logs
 import java.nio.charset.Charset
@@ -109,6 +111,7 @@ object LocalSongs {
                     if (ext.isNotEmpty() && !AUDIO_EXT.contains(ext)) continue
                     val id = "m:$mediaId"
                     if (!seen.add(id)) continue
+                    if (!playableAudio(context, uri)) continue
                     uriById[id] = uri.toString()
                     val rawTitle = repair(if (idxTitle >= 0) cursor.getString(idxTitle) ?: "" else "")
                     val fallbackTitle = name.substringBeforeLast('.')
@@ -190,6 +193,7 @@ object LocalSongs {
             val id = "f:$docId"
             if (!seen.add(id)) continue
             val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            if (!playableAudio(context, uri)) continue
             uriById[id] = uri.toString()
             out.add(
                 Song(
@@ -217,6 +221,28 @@ object LocalSongs {
         scan(context)
         return uriById[id]
     }
+
+    /** 用 MediaExtractor 校验文件真实音频编码；扩展名骗人、损坏或 WebView 不支持的直接跳过 */
+    private fun playableAudio(context: Context, uri: Uri): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            for (i in 0 until extractor.trackCount) {
+                val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime in SUPPORTED_MIME) return true
+            }
+            false
+        } catch (e: Exception) {
+            false
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
+    private val SUPPORTED_MIME = setOf(
+        "audio/mpeg", "audio/flac", "audio/mp4", "audio/aac", "audio/ogg",
+        "audio/opus", "audio/x-wav", "audio/wav", "audio/x-m4a",
+    )
 
     /** Android WebView 的 <audio> 能稳定解码的格式；WMA/APE/AIFF 等 WebView 不支持，不扫进来 */
     /**

@@ -482,6 +482,9 @@ function initPlayer() {
     if (state.playing.kind === "preview" && state.playing.uid) {
       if (typeof markUnplayable === "function") markUnplayable(state.playing.uid);
       toast("无法试听", "这个音源暂时没有公开试听，已自动筛选，请换一首或切换音源。", "error");
+    } else if (state.playing.kind === "local" && state.playing.id) {
+      if (typeof markLocalUnplayable === "function") markLocalUnplayable(state.playing.id);
+      toast("无法播放", "该本地文件格式不受支持或文件已失效，已自动隐藏。", "error");
     } else {
       toast("无法播放", "请检查文件位置和音频格式。", "error");
     }

@@ -888,8 +888,10 @@ object LocalApiServer {
             return
         }
         val range = parseRange(req.header("range"), total)
+        // 部分 ROM 的 WebView 对「206 全量响应」兼容不好，全量直接回 200
+        val fullRange = range != null && range.first == 0L && range.second == total - 1
         try {
-            if (range != null) {
+            if (range != null && !fullRange) {
                 val (start, end) = range
                 val length = end - start + 1
                 writeStatus(
@@ -901,7 +903,7 @@ object LocalApiServer {
                         "Cache-Control" to "no-cache",
                     ),
                 )
-                copyRange(uri, start, length, out)
+                copyFileRange(uri, start, length, out)
             } else {
                 writeStatus(
                     out, 200, linkedMapOf(
@@ -911,12 +913,38 @@ object LocalApiServer {
                         "Cache-Control" to "no-cache",
                     ),
                 )
-                copyRange(uri, 0, total, out)
+                copyFileRange(uri, 0, total, out)
             }
             out.flush()
         } catch (e: Exception) {
             Logs.w("本地音频流中断：$id ${e.message}")
         }
+    }
+
+    /**
+     * 优先用 ParcelFileDescriptor + FileChannel.position 精确 seek；
+     * SAF / 文档提供器不支持时回退到 InputStream 读掉丢弃。
+     */
+    private fun copyFileRange(uri: Uri, start: Long, length: Long, out: OutputStream) {
+        val pfd = runCatching { app.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
+        if (pfd != null) {
+            pfd.use { descriptor ->
+                java.io.FileInputStream(descriptor.fileDescriptor).use { input ->
+                    input.channel.position(start)
+                    var remaining = length
+                    val buffer = ByteArray(64 * 1024)
+                    while (remaining > 0) {
+                        val want = minOf(buffer.size.toLong(), remaining).toInt()
+                        val read = input.read(buffer, 0, want)
+                        if (read <= 0) break
+                        out.write(buffer, 0, read)
+                        remaining -= read
+                    }
+                }
+            }
+            return
+        }
+        copyRange(uri, start, length, out)
     }
 
     // ---------------------------------------------------------------- 试听预检（自动筛选不可播歌曲）

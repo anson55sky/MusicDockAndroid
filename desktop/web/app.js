@@ -44,6 +44,7 @@ const state = {
   library: [],
   localSongs: [],
   localFilter: "",
+  localUnplayable: new Set((() => { try { return JSON.parse(localStorage.getItem("shiyin.localUnplayable") || "[]"); } catch { return []; } })()),
   settings: null,
   playing: null,
   searchSource: null,
@@ -1737,10 +1738,17 @@ function confirmDialog(title, message, confirmLabel = "确认删除") {
 
 function filteredLocal() {
   const kw = state.localFilter.toLowerCase();
-  if (!kw) return state.localSongs;
   return state.localSongs.filter(item =>
-    [item.title, item.artist_text, item.album, item.origin].join(" ").toLowerCase().includes(kw)
+    !state.localUnplayable.has(item.id) &&
+    (!kw || [item.title, item.artist_text, item.album, item.origin].join(" ").toLowerCase().includes(kw))
   );
+}
+
+function markLocalUnplayable(id) {
+  if (!id) return;
+  state.localUnplayable.add(id);
+  try { localStorage.setItem("shiyin.localUnplayable", JSON.stringify([...state.localUnplayable].slice(-1000))); } catch {}
+  if (state.view === "local") renderLocal();
 }
 
 function localRow(item) {
