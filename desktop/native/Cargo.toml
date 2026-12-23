@@ -1,0 +1,43 @@
+[package]
+name = "shiyin"
+version = "2.2.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+serde_json = "1"
+rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
+curl = { version = "0.4", default-features = false }
+lofty = { version = "0.22", default-features = false }
+base64 = "0.22"
+encoding_rs = "0.8"
+sha1 = "0.10"
+tiny_http = { version = "0.12", default-features = false }
+unicode-normalization = "0.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# 静态编译 libcurl 并使用 Windows 原生 Schannel，避免依赖系统 libcurl。
+curl-sys = { version = "0.4", default-features = false, features = ["static-curl", "ssl"] }
+# 原生窗口使用系统 WebView2，不再打包 Electron。
+wry = "0.58"
+tao = "0.38"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_Ole"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Linux 链接系统 libcurl，需要安装 libcurl 开发包。
+curl-sys = { version = "0.4", default-features = false }
+# 原生窗口使用系统 WebKitGTK，不再打包 Electron。
+wry = "0.58"
+tao = "0.38"
+gtk = "0.19"
+
+[target.'cfg(not(any(target_os = "windows", target_os = "linux")))'.dependencies]
+# macOS 使用系统自带 libcurl；原生 AppKit/WebKit 入口由 build.rs 编译 macos.m。
+curl-sys = { version = "0.4", default-features = false }
+
+[profile.release]
+opt-level = "z"
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
+panic = "abort"

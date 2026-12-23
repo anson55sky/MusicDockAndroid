@@ -1,9 +1,9 @@
-# 拾音 ShiYin（Android + iOS）
+# 拾音 ShiYin（Android + iOS + macOS + Windows）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/)
 
-**拾音（ShiYin）** 是一款本地优先的多音源音乐搜索、下载与播放工作台，提供 Android 与 iOS 双端，包名 `com.sky.shiyin`，使用全新液态球图标。
+**拾音（ShiYin）** 是一款本地优先的多音源音乐搜索、下载与播放工作台，覆盖 **Android / iOS / macOS / Windows** 四端，包名 `com.sky.shiyin`，使用全新液态球图标。
 
 > 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可（包名 `com.sky.shiyin`，与旧版不同，需要卸载旧版后安装）。
 
@@ -89,7 +89,11 @@ MusicDockAndroid/
 │   │   ├── service/             # 搜索、下载、标签、封面、歌词、MediaStore
 │   │   └── web/                 # 本地 HTTP 服务（对应上游 api.py）
 │   └── res/                     # 主题、图标、网络安全配置
-├── mobile/                      # iOS 原生版（上游 v2.1.1 mobile/ios 原样同步）
+├── desktop/                     # 桌面版（Rust + 系统 WebView，macOS / Windows）
+│   ├── native/                  # Rust 后端 + macOS/Windows 原生窗口
+│   ├── web/                     # 与手机端同一份前端
+│   └── packaging/               # 图标与 Windows 打包脚本
+├── mobile/                      # iOS 原生版
 │   ├── ios/                     # Xcode 工程 + SwiftUI 源码，见 mobile/ios/README.md
 │   ├── shared/                  # 着色器、示例曲目等共用资源
 │   └── tests/                   # CoreTests.swift
@@ -111,6 +115,13 @@ MusicDockAndroid/
 - **安卓后台播放保活**：新增 `mediaPlayback` 前台服务 + 部分唤醒锁，切到其他 App 不再中断
 - **搜索历史**（两端）：本地保存最近 10 条搜索词，可一键重搜或清空
 - **iOS 音源补齐**：新增 QQ 音乐搜索与酷狗音乐（搜索 + 解析），音源面板现列出全部 11 个在线音源；汽水音乐因匿名接口需字节风控签名暂未接入
+
+## 桌面版（macOS / Windows）
+
+基于 Rust + 系统 WebView（macOS WKWebView / Windows WebView2），与手机端共用前端与后端接口规范，约 3.9 MB。
+macOS 已在本机编译出 DMG/ZIP；Windows 需在 Windows 电脑上执行一键打包脚本。详见 [`desktop/README.md`](desktop/README.md)。
+
+---
 
 ## iOS 版
 

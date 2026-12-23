@@ -331,12 +331,16 @@ function bindGlobalEvents() {
   });
   $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs());
   $("#pickFolderBtn").addEventListener("click", () => {
-    if (!window.ShiYinNative?.pickFolder) {
+    if (window.ShiYinNative?.pickFolder) {
+      window.ShiYinNative.pickFolder();
+    } else if (window.musicDock) {
+      // 桌面端：自动扫描 ~/Music 与拾音目录
+      loadLocalSongs();
+    } else {
       toast("当前版本不支持选目录", "请使用拾音 Android 版。", "error");
-      return;
     }
-    window.ShiYinNative.pickFolder();
   });
+  if (window.musicDock) $("#pickFolderBtn").textContent = "扫描音乐";
   $("#clearFoldersBtn").addEventListener("click", async () => {
     await api("api/local/folders", { method: "DELETE", body: "{}" });
     loadLocalSongs();
