@@ -1710,10 +1710,22 @@ function renderLocal() {
   const container = $("#localList");
   const list = filteredLocal();
   if (!list.length) {
+    const hint = state.localPermission === false
+      ? "没有读取音频的权限。点下方按钮授权，或点「选目录」指定文件夹。"
+      : "没有扫描到本地歌曲。点「扫描」重新读取，或点「选目录」指定文件夹。";
     container.replaceChildren(
       el("div", { class: "blank-state" },
         el("h2", { text: "没有扫描到本地歌曲" }),
-        el("p", { text: "点「扫描」读取手机里的音频，或点「选目录」指定文件夹。" })
+        el("p", { text: hint }),
+        state.localPermission === false && window.ShiYinNative?.requestAudioPermission
+          ? el("button", {
+              type: "button", class: "btn btn-primary",
+              onclick: () => {
+                window.ShiYinNative.requestAudioPermission();
+                setTimeout(() => loadLocalSongs(), 1500);
+              },
+            }, "授予读取音频权限")
+          : null
       )
     );
     return;
@@ -1727,6 +1739,7 @@ async function loadLocalSongs() {
   try {
     const payload = await api("api/local");
     state.localSongs = payload.items || [];
+    state.localPermission = payload.permission !== false;
     const folders = payload.folders || [];
     $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
       (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");

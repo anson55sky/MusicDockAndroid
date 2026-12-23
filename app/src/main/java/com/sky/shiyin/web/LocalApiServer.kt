@@ -1,7 +1,11 @@
 package com.sky.shiyin.web
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.sky.shiyin.MusicDockApp
 import com.sky.shiyin.core.AudioTarget
 import com.sky.shiyin.core.Config
@@ -834,12 +838,20 @@ object LocalApiServer {
 
     private fun handleLocalSongs(out: OutputStream) {
         val songs = runCatching { LocalSongs.scan(app) }.getOrDefault(emptyList())
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
+        Logs.i("本地歌曲扫描：${songs.size} 首，音频权限=$granted，目录=${LocalSongs.folders(app).size}")
         sendJson(
             out, 200,
             linkedMapOf(
                 "items" to songs.map { it.toMap() },
                 "folders" to LocalSongs.folders(app),
                 "count" to songs.size,
+                "permission" to granted,
             ),
         )
     }

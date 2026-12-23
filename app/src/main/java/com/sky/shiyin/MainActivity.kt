@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     private fun configureWebView() {
-        webView.addJavascriptInterface(ShiyinBridge(), "ShiyinNative")
+        webView.addJavascriptInterface(ShiyinBridge(), "ShiYinNative")
         val settings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -659,6 +659,20 @@ class MainActivity : AppCompatActivity() {
             if (playing) PlaybackService.start(this@MainActivity)
             else PlaybackService.stop(this@MainActivity)
         }
+
+        @JavascriptInterface
+        fun requestAudioPermission() {
+            runOnUiThread { requestAudioPermission() }
+        }
+    }
+
+    private fun audioPermissionGranted(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun requestAudioPermission() {
