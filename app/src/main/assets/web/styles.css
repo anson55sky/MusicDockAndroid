@@ -1105,3 +1105,11 @@ body.drawer-open .toasts { right: 486px; }
   }
   .blank-art span { transform: none; opacity: 0.8; }
 }
+
+/* 拾音：搜索历史 & 本地音乐 */
+.history-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+.history-row button { border:1px solid var(--line, rgba(255,255,255,.12)); background:rgba(255,255,255,.05); color:var(--text, #e8ebf2); border-radius:999px; padding:6px 12px; font-size:12px; cursor:pointer; }
+.history-row button:hover { background:rgba(255,255,255,.12); }
+.history-row .history-clear { border:none; background:none; color:var(--muted, #9aa3b5); font-size:12px; margin-left:auto; }
+.history-label { color:var(--muted, #9aa3b5); font-size:12px; }
+.lib-origin { font-size:11px; color:var(--muted, #9aa3b5); }

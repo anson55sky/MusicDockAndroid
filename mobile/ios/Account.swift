@@ -7,7 +7,7 @@ struct MusicSite: Decodable, Identifiable {
     let hosts: [String]
     let ios: Registration?
     var webKey: String { "lastWebLogin." + id }
-    var redirect: String { "com.ruic.musicdock://oauth/" + id }
+    var redirect: String { "com.sky.shiyin://oauth/" + id }
 
     static let sharedHosts = ["open.weixin.qq.com","graph.qq.com","ptlogin2.qq.com","oauth.weibo.com"]
     static func load(_ data: Data) throws -> [MusicSite] {

@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.ruic.musicdock"
+    namespace = "com.sky.shiyin"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.ruic.musicdock"
+        applicationId = "com.sky.shiyin"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.1.1-android"
+        versionCode = 3
+        versionName = "2.2.0"
 
         // 本地服务端口。与原项目保持一致，前端代码里写死的相对路径才能直接工作。
         buildConfigField("int", "LOCAL_PORT", "8765")

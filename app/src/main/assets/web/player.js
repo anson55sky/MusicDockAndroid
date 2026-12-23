@@ -1,6 +1,6 @@
 const sampleTrack = {
   kind: "sample", uid: "sample:tide", title: "潮汐来信", album: "听海手记",
-  artist_text: "MusicDock", cover_url: "static/tide.svg", duration: 60
+  artist_text: "拾音", cover_url: "static/tide.svg", duration: 60
 };
 const deck = { list: [], index: 0, mode: 0, followTimer: null, files: [], pendingSeek: null, epoch: 0 };
 const modes = ["列表循环", "单曲循环", "随机播放"];
@@ -68,6 +68,7 @@ async function loadLyrics(embedded = "") {
   try {
     let data;
     if (track.kind === "sample") data = { lrc: await (await fetch("static/tide.lrc")).text() };
+    else if (track.kind === "local") { showLyricMessage("本地歌曲暂无歌词"); return; }
     else if (track.kind === "file") {
       const bytes = track.lyricUrl ? new Uint8Array(await (await fetch(track.lyricUrl)).arrayBuffer())
         : track.lyricFile ? new Uint8Array(await track.lyricFile.arrayBuffer()) : null;
@@ -124,6 +125,16 @@ function playLibraryItem(item) {
   startList(list, list.findIndex(x => x.id === item.id));
 }
 
+function playLocalItem(item) {
+  const list = (state.localSongs || []).map(x => ({...x, kind: "local"}));
+  startList(list, list.findIndex(x => x.id === item.id));
+}
+
+/* 通知安卓原生层：播放中启动 mediaPlayback 前台服务保活，暂停/结束就停掉 */
+function nativePlaying(on) {
+  try { window.ShiYinNative?.setPlaying(Boolean(on)); } catch {}
+}
+
 function startList(list, index = 0, autoplay = true) {
   if (!list[index]) return toast("找不到文件", "请检查歌曲位置是否发生了变化。", "error");
   deck.list = list;
@@ -136,6 +147,7 @@ function startList(list, index = 0, autoplay = true) {
 function songLabel(track) {
   if (track.kind === "sample") return "随乐诗";
   if (track.kind === "preview") return sourceMeta(track.source).short + " · 试听";
+  if (track.kind === "local") return "本地文件";
   return track.quality === "flac" ? "本地无损" : "本地";
 }
 
@@ -144,7 +156,7 @@ function showTitle(track) {
   $("#playerArtist").textContent = [track.artist_text, track.album].filter(Boolean).join(" · ");
   $(".track-link").title = [track.title,track.artist_text,track.album].filter(Boolean).join(" · ");
   $("#orbCover").alt = (track.album || track.title) + " 专辑封面";
-  document.title = track.title + " · " + track.artist_text + " — 音乐坞";
+  document.title = track.title + " · " + track.artist_text + " — 拾音";
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({title: track.title, artist: track.artist_text, album: track.album});
   }
@@ -198,14 +210,15 @@ function loadSong(index, autoplay = true) {
   }
   showTitle(track);
   $("#playerBadge").textContent = songLabel(track);
-  $("#playerDownload").hidden = track.kind === "file";
+  $("#playerDownload").hidden = track.kind === "file" || track.kind === "local";
   const downloadLabel = track.kind === "library" ? "在文件夹中显示" : "下载当前歌曲";
   $("#playerDownload").title = downloadLabel;
   $("#playerDownload").setAttribute("aria-label", downloadLabel);
   if (track.kind === "library") setArtwork(`api/library/${track.id}/cover`);
   else if (track.kind === "preview" && /^https?:\/\//i.test(track.cover_url)) {
     setArtwork(`api/artwork/${encodeURIComponent(track.uid)}`, track.cover_url);
-  } else setArtwork(track.kind === "sample" ? track.cover_url : "static/sleeve.svg");
+  } else if (track.kind === "local") setArtwork("static/sleeve.svg");
+  else setArtwork(track.kind === "sample" ? track.cover_url : "static/sleeve.svg");
     if (track.kind === "sample") audio.src = "static/tide.mp3";
   else if (track.kind === "file") {
     if (track.src) audio.src = track.src;
@@ -215,6 +228,7 @@ function loadSong(index, autoplay = true) {
       audio.src = deck.files[0];
     }
   } else if (track.kind === "library") audio.src = `api/library/${track.id}/stream`;
+  else if (track.kind === "local") audio.src = `api/local/stream?id=${encodeURIComponent(track.id)}`;
   else audio.src = `api/preview/${encodeURIComponent(track.uid)}`;
   loadLyrics();
   updatePlayerProgress();
@@ -226,6 +240,7 @@ function loadSong(index, autoplay = true) {
 
 function playAudio() {
   const audio = $("#audio");
+  nativePlaying(true);
   audio.play().catch(error => {
     if (error.name !== "AbortError" && !audio.error) toast("暂时无法播放", "请再点一次播放，或试试其他音源。", "error");
   });
@@ -280,7 +295,7 @@ function closePlayer() {
   $("#player").hidden = $("#lyricsFloat").hidden = true;
   $("#playerLyrics").classList.remove("is-on");
   document.body.classList.remove("player-open", "is-playing");
-  document.title = "音乐坞 MusicDock";
+  document.title = "拾音";
   deck.list = [];
   for (const url of deck.files) URL.revokeObjectURL(url);
   deck.files = [];
@@ -355,7 +370,7 @@ function initPlayer() {
       try { await api(`api/library/${track.id}/reveal`, { method:"POST", body:"{}" }); }
       catch(error) { toast("无法定位文件", error.message, "error"); }
     } else if (track.kind === "sample") {
-      el("a", {href:"static/tide.mp3", download:"MusicDock - 潮汐来信.mp3"}).click();
+      el("a", {href:"static/tide.mp3", download:"拾音 - 潮汐来信.mp3"}).click();
     } else enqueueTracks([track]);
   };
   $("#playerSeek").oninput = event => {
@@ -399,7 +414,8 @@ function initPlayer() {
   $("#lyricFollow").onclick = followLyrics;
   for (const event of ["wheel", "touchmove","keydown"]) $("#verses").addEventListener(event, browseLyrics, {passive:true});
   new ResizeObserver(() => centerLine(false)).observe($("#verses"));
-  audio.onended = () => advance(1,true);
+  audio.onended = () => { nativePlaying(false); advance(1,true); };
+  audio.addEventListener("pause", () => nativePlaying(false));
   audio.onloadedmetadata = () => {
     if (deck.pendingSeek !== null) { seekTime(deck.pendingSeek); deck.pendingSeek = null; }
     updatePlayerProgress();
@@ -407,6 +423,7 @@ function initPlayer() {
   audio.ontimeupdate = updatePlayerProgress;
   audio.onseeked = updatePlayerProgress;
   audio.onerror = () => {
+    nativePlaying(false);
     if (!state.playing) return;
     toast("无法播放", state.playing.kind === "preview" ? "这个音源暂时没有公开试听，请切换音源。" : "请检查文件位置和音频格式。", "error");
   };

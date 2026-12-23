@@ -7,6 +7,7 @@ final class Player: ObservableObject {
     @Published var tab = 0
     @Published var results = [Track]()
     @Published var library = Library.load()
+    @Published var localTracks = [Track]()
     @Published var jobs = [Job]()
     @Published var pending = 0
     @Published var errors = 0
@@ -115,6 +116,9 @@ final class Player: ObservableObject {
         }
         pump()
     }
+    func scanLocal() {
+        localTracks = LocalScanner.scan()
+    }
     func importFiles(_ urls: [URL]) {
         var tracks = [Track]()
         for u in urls where u.pathExtension.lowercased() != "lrc" {
@@ -211,7 +215,12 @@ final class Player: ObservableObject {
         resolving = Task {
             do {
                 let location: URL
-                if item.file.isEmpty { location = try await API.resolve(item,lossless) }
+                if item.file.isEmpty {
+                    if !item.external.isEmpty {
+                        guard let u = LocalScanner.playableURL(item.external) else { throw URLError(.badURL) }
+                        location = u
+                    } else { location = try await API.resolve(item,lossless) }
+                }
                 else { location = Library.file(item) }
                 guard !Task.isCancelled, ticket == generation else { return }
                 let media = AVPlayerItem(url:location)
@@ -245,6 +254,12 @@ final class Player: ObservableObject {
     }
     func step(_ delta: Int) {
         guard !queue.isEmpty else { return }
+        if mode == 3 {
+            let next = index + delta
+            if next < 0 || next >= queue.count { pause(); return }
+            play(queue, next)
+            return
+        }
         let offset = mode == 2 && queue.count > 1 ? Int.random(in:1..<queue.count) : delta
         play(queue,(index+offset+queue.count)%queue.count)
     }

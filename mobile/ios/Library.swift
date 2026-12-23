@@ -25,7 +25,7 @@ final class Transfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable 
 
 enum Library {
     static let fm = FileManager.default
-    static let root = fm.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("MusicDock",isDirectory:true)
+    static let root = fm.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ShiYin",isDirectory:true)
     static func file(_ t: Track, _ ext: String? = nil) -> URL {
         let audio = root.appendingPathComponent(t.file)
         if let ext { return audio.deletingPathExtension().appendingPathExtension(ext) }
@@ -162,5 +162,56 @@ enum Library {
             remove(saved)
             throw error
         }
+    }
+}
+
+// 拾音：本地歌曲扫描（文件 App 目录 + 用户自选目录书签）
+enum LocalScanner {
+    private static let bookmarksKey = "shiyin.folderBookmarks"
+    private static let exts = Set(["mp3","flac","m4a","aac","ogg","opus","wav","wma","ape","aiff","aif"])
+
+    static var bookmarks: [Data] { UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? [] }
+    static func addBookmark(_ data: Data) {
+        var list = bookmarks
+        if !list.contains(data) { list.append(data); UserDefaults.standard.set(list, forKey: bookmarksKey) }
+    }
+    static func clearBookmarks() { UserDefaults.standard.removeObject(forKey: bookmarksKey) }
+
+    static func scan() -> [Track] {
+        var result = [Track]()
+        var seen = Set<String>()
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            collect(docs, out: &result, seen: &seen, depth: 0)
+        }
+        for data in bookmarks {
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: data, options: [],
+                                     relativeTo: nil, bookmarkDataIsStale: &stale) else { continue }
+            guard url.startAccessingSecurityScopedResource() else { continue }
+            collect(url, out: &result, seen: &seen, depth: 0)
+        }
+        return result
+    }
+
+    private static func collect(_ dir: URL, out: inout [Track], seen: inout Set<String>, depth: Int) {
+        if depth > 6 || out.count >= 3000 { return }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey]
+        guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Array(keys),
+                                                                       options: [.skipsHiddenFiles]) else { return }
+        for u in items {
+            if out.count >= 3000 { return }
+            let isDir = (try? u.resourceValues(forKeys: keys).isDirectory) ?? false
+            if isDir { collect(u, out: &out, seen: &seen, depth: depth + 1); continue }
+            let ext = u.pathExtension.lowercased()
+            guard exts.contains(ext), seen.insert(u.absoluteString).inserted else { continue }
+            out.append(Track(source: 10, sid: u.absoluteString, title: u.deletingPathExtension().lastPathComponent,
+                             artist: "本地音乐", duration: 0, external: u.absoluteString))
+        }
+    }
+
+    static func playableURL(_ external: String) -> URL? {
+        guard let u = URL(string: external) else { return nil }
+        _ = u.startAccessingSecurityScopedResource()
+        return u
     }
 }

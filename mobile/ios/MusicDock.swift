@@ -55,25 +55,28 @@ struct Home: View {
     @ObservedObject var p: Player
     @EnvironmentObject private var auth: Authorization
     @Environment(\.scenePhase) private var phase
-    @AppStorage("sources") private var sources = 255
+    @AppStorage("sources") private var sources = 4863
     @AppStorage("motion") private var motion = true
     @AppStorage("lossless") private var high = true
+    @State private var history: [String] = UserDefaults.standard.stringArray(forKey: "shiyin.searchHistory") ?? []
     @State private var query = ""
     @State private var link = ""
     @State private var filter = ""
+    @State private var showLocal = false
     @State private var sourceFilter = -1
     @State private var dragging: Double?
     @State private var panel: Panel?
     @State private var file: Track?
     @State private var deleting = false
     @State private var picking = false
+    @State private var pickingFolder = false
     @State private var batch = false
     @State private var selected = Set<String>()
     @FocusState private var keyboard: Bool
 
     private var shown: [Track] {
         if p.tab == 1 { return sourceFilter < 0 ? p.results : p.results.filter { $0.source == sourceFilter } }
-        if p.tab == 2 { return p.library.filter { filter.isEmpty || ($0.title+" "+$0.artist).localizedCaseInsensitiveContains(filter) } }
+        if p.tab == 2 { return (showLocal ? p.localTracks : p.library).filter { filter.isEmpty || ($0.title+" "+$0.artist).localizedCaseInsensitiveContains(filter) } }
         return p.jobs.map(\.item)
     }
     private func symbol(_ name: String, _ label: String, size: CGFloat = 18, _ action: @escaping () -> Void) -> some View {
@@ -84,7 +87,14 @@ struct Home: View {
     func change(_ tab: Int) {
         p.tab = tab; batch = false; selected.removeAll(); keyboard = false
     }
-    private func runSearch() { sourceFilter = -1; change(1); p.search(query,mask:sources) }
+    private func runSearch() {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            history = ([text] + history.filter { $0 != text }).prefix(10).map { $0 }
+            UserDefaults.standard.set(history, forKey: "shiyin.searchHistory")
+        }
+        sourceFilter = -1; change(1); p.search(query,mask:sources)
+    }
     private func save(_ song: Track) {
         if let local = p.saved(song) { file = local; panel = .files }
         else { p.enqueue([song]); change(3) }
@@ -122,14 +132,14 @@ struct Home: View {
                 panelBody(page).navigationTitle(page.rawValue).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement:.confirmationAction) { Button("完成") { panel = nil } } }
             }.presentationDetents([.medium,.large]).preferredColorScheme(.dark)
-                .alert("音乐坞",isPresented:Binding(get:{auth.message != nil},set:{ if !$0 { auth.message = nil } })) {
+                .alert("拾音",isPresented:Binding(get:{auth.message != nil},set:{ if !$0 { auth.message = nil } })) {
                     Button("知道了",role:.cancel) {}
                 } message: { Text(auth.message ?? "") }
         }
         .onChange(of:auth.message) { value in
             if panel == nil, let value { p.message = value; auth.message = nil }
         }
-        .alert("音乐坞",isPresented:Binding(get:{p.message != nil},set:{ if !$0 { p.message = nil } })) {
+        .alert("拾音",isPresented:Binding(get:{p.message != nil},set:{ if !$0 { p.message = nil } })) {
             Button("知道了",role:.cancel) {}
         } message: { Text(p.message ?? "") }
         .fileImporter(isPresented:$picking,allowedContentTypes:[.audio,UTType(filenameExtension:"lrc") ?? .plainText],allowsMultipleSelection:true) { result in
@@ -138,14 +148,29 @@ struct Home: View {
             case .failure: p.message = "无法打开文件"
             }
         }
+        .fileImporter(isPresented:$pickingFolder,allowedContentTypes:[.folder],allowsMultipleSelection:false) { result in
+            switch result {
+            case .success(let urls):
+                guard let u = urls.first else { return }
+                guard u.startAccessingSecurityScopedResource() else { p.message = "无法读取所选目录"; return }
+                if let data = try? u.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+                    LocalScanner.addBookmark(data)
+                    showLocal = true
+                    p.scanLocal()
+                    p.message = "已添加目录：\(u.lastPathComponent)"
+                }
+                u.stopAccessingSecurityScopedResource()
+            case .failure: p.message = "无法选择目录"
+            }
+        }
     }
     private var header: some View {
         HStack(spacing:10) {
             Image(systemName:"waveform").font(.headline.bold()).foregroundColor(.ink)
                 .frame(width:34,height:34).background(LinearGradient(colors:[.white,.gold],startPoint:.topLeading,endPoint:.bottomTrailing),in:Circle())
             VStack(alignment:.leading,spacing:2) {
-                Text("音乐坞").font(.headline).tracking(2)
-                Text("MUSICDOCK").font(.system(size:9,weight:.medium)).tracking(1.3).foregroundColor(.secondary)
+                Text("拾音").font(.headline).tracking(2)
+                Text("SHIYIN").font(.system(size:9,weight:.medium)).tracking(1.3).foregroundColor(.secondary)
             }
             Spacer()
             HStack(spacing:0) {
@@ -219,7 +244,7 @@ struct Home: View {
                     Text(clock(Int(p.duration)))
                 }.font(.caption.monospacedDigit()).foregroundColor(.secondary)
                 HStack {
-                    symbol(["repeat","repeat.1","shuffle"][p.mode],"播放模式",size:16) { p.mode = (p.mode+1)%3 }.foregroundColor(.gold)
+                    symbol(["repeat","repeat.1","shuffle","arrow.right"][p.mode],"播放模式",size:16) { p.mode = (p.mode+1)%4 }.foregroundColor(.gold)
                     Spacer()
                     symbol("backward.end.fill","上一首",size:20) { p.step(-1) }
                     Spacer()
@@ -244,14 +269,37 @@ struct Home: View {
                     Button("搜索",action:runSearch).font(.subheadline.bold()).foregroundColor(.ink)
                         .padding(.horizontal,16).frame(height:40).background(Color.gold,in:Capsule())
                 }.padding(.leading,14).padding(7).glass(20)
-                HStack {
+                HStack(spacing:8) {
                     Button("音源 \(sources.nonzeroBitCount) ⌄") { panel = .sources }.foregroundColor(.ice)
                     Button(high ? "无损优先" : "标准音质") { high.toggle() }.foregroundColor(.gold)
                     Spacer()
                     Button("导入歌单") { panel = .playlist }
                 }.font(.subheadline).padding(.vertical,5)
+                if !history.isEmpty {
+                    ScrollView(.horizontal,showsIndicators:false) {
+                        HStack(spacing:8) {
+                            Text("最近").font(.caption2).foregroundColor(.secondary)
+                            ForEach(history,id:\.self) { word in
+                                Button(word) { query = word; runSearch() }
+                                    .font(.caption2).padding(.horizontal,10).padding(.vertical,5)
+                                    .background(Color.white.opacity(0.08),in:Capsule())
+                            }
+                            Button("清空") { history = []; UserDefaults.standard.removeObject(forKey: "shiyin.searchHistory") }.font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+                }
             }
             if p.tab == 2 {
+                HStack(spacing:6) {
+                    Button("曲库") { showLocal = false }.foregroundColor(showLocal ? .secondary : .gold)
+                    Text("/").foregroundColor(.secondary)
+                    Button("本地扫描") { showLocal = true; p.scanLocal() }.foregroundColor(showLocal ? .gold : .secondary)
+                    Spacer()
+                    if showLocal {
+                        Button("选目录") { pickingFolder = true }
+                        Button("清空目录") { LocalScanner.clearBookmarks(); p.scanLocal() }
+                    }
+                }.font(.subheadline.bold())
                 TextField("筛选曲库",text:$filter).focused($keyboard).padding(12).glass(16)
             }
             HStack {
@@ -272,7 +320,7 @@ struct Home: View {
                         if batch && !selected.isEmpty { p.enqueue(tracks.filter { selected.contains($0.id) }); change(3) }
                         else { batch.toggle() }
                     }
-                } else if p.tab == 2 { Button("＋ 导入音频") { picking = true } }
+                } else if p.tab == 2 { Button(showLocal ? "重新扫描" : "＋ 导入音频") { if showLocal { p.scanLocal() } else { picking = true } } }
                 else if p.tab == 3 { Button("清除已结束") { p.clearJobs() } }
             }.font(.subheadline.bold()).foregroundColor(.gold).frame(minHeight:34)
             ScrollView {
@@ -329,10 +377,10 @@ struct Home: View {
                 Toggle("无损优先",isOn:$high)
                 Button("搜索音源") { panel = .sources }
                 NavigationLink { Accounts() } label: { Label("账号与登录",systemImage:"person.crop.circle") }
-                Text("音乐坞 2.1.1\n示例曲目首次播放从项目仓库读取。导入和下载的歌曲仅保存在应用内，卸载前请先导出。仅保存有权下载的内容。5sing 使用 HTTP，可在音源设置关闭。").font(.footnote).foregroundColor(.secondary)
+                Text("拾音 2.2.0\n示例曲目首次播放从项目仓库读取。导入和下载的歌曲仅保存在应用内，卸载前请先导出。仅保存有权下载的内容。5sing 使用 HTTP，可在音源设置关闭。").font(.footnote).foregroundColor(.secondary)
             }
         case .sources:
-            List(0..<9,id:\.self) { i in
+            List([0,1,2,3,4,5,6,7,8,9,12],id:\.self) { i in
                 Toggle(Track.names[i],isOn:Binding(get:{ sources & (1<<i) != 0 },set:{ on in
                     let next = on ? sources | (1<<i) : sources & ~(1<<i)
                     if next != 0 { sources = next }

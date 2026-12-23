@@ -38,7 +38,7 @@ func encoded(_ text: String) -> String {
 }
 
 struct Track: Identifiable, Codable, Hashable {
-    static let names = ["网易云","酷我","5sing","Audius","ccMixter","维基共享","Jamendo","FMA","互联网档案馆","QQ 音乐","本地","示例"]
+    static let names = ["网易云","酷我","5sing","Audius","ccMixter","维基共享","Jamendo","FMA","互联网档案馆","QQ 音乐","本地","示例","酷狗音乐"]
     let source: Int
     let sid: String
     var title: String
@@ -48,9 +48,10 @@ struct Track: Identifiable, Codable, Hashable {
     var link = ""
     var format = ""
     var file = ""
+    var external = ""   // 本地扫描到的文件 URL（不复制到应用内）
     var id: String { "\(source)-\(sid)" }
     var label: String { Self.names[source] }
-    static let tide = Track(source: 11, sid: "tide", title: "潮汐来信", artist: "MusicDock", duration: 60,
+    static let tide = Track(source: 11, sid: "tide", title: "潮汐来信", artist: "拾音", duration: 60,
         link: "https://raw.githubusercontent.com/HRuiCcc/RuiC-MusicDock/8d96ec794bc572bf80e8efccb98e344bb28c8be0/web/tide.mp3", format: "MP3")
 }
 
@@ -105,7 +106,7 @@ enum API {
         } else { address = try url(s) }
         var r = URLRequest(url: address)
         if address.host == "ccmixter.org" { r.timeoutInterval = 24 }
-        r.setValue("MusicDock/2.1 (https://github.com/HRuiCcc/RuiC-MusicDock)", forHTTPHeaderField: "User-Agent")
+        r.setValue("ShiYin/2.2", forHTTPHeaderField: "User-Agent")
         if let body = form {
             r.httpMethod = "POST"
             r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -113,7 +114,9 @@ enum API {
         }
         let refs = ["music.163.com":"https://music.163.com/","search.kuwo.cn":"https://www.kuwo.cn/",
                     "search.5sing.kugou.com":"http://5sing.kugou.com/","c.y.qq.com":"https://y.qq.com/",
-                    "u.y.qq.com":"https://y.qq.com/","ccmixter.org":"https://ccmixter.org/","freemusicarchive.org":"https://freemusicarchive.org/"]
+                    "u.y.qq.com":"https://y.qq.com/","ccmixter.org":"https://ccmixter.org/",
+                    "freemusicarchive.org":"https://freemusicarchive.org/",
+                    "songsearch.kugou.com":"https://www.kugou.com/","m.kugou.com":"https://m.kugou.com/"]
         if let ref = refs[address.host ?? ""] { r.setValue(ref, forHTTPHeaderField: "Referer") }
         if address.host == "mobi.kuwo.cn" { r.setValue("okhttp/3.10.0", forHTTPHeaderField: "User-Agent") }
         #if canImport(CryptoKit)
@@ -182,7 +185,7 @@ enum API {
             case 3:
                 guard r["is_streamable"] as? Bool != false else { return nil }
                 artist = r.obj("user").str("name"); cover = r.obj("artwork").str("150x150","480x480")
-                link = "https://api.audius.co/v1/tracks/\(encoded(id))/stream?app_name=MusicDock"
+                link = "https://api.audius.co/v1/tracks/\(encoded(id))/stream?app_name=ShiYin"
             case 4:
                 id = r.str("upload_id"); name = r.str("upload_name"); artist = r.str("user_name")
                 for f in r.rows("files") {
@@ -208,6 +211,12 @@ enum API {
             case 9:
                 id = r.str("songmid"); name = r.str("songname","name"); artist = r.names("singer"); sec = seconds(r.str("interval"))
                 if !r.str("albummid").isEmpty { cover = "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(r.str("albummid")).jpg" }
+            case 12:
+                id = r.str("FileHash").isEmpty ? r.str("EMixSongID") : r.str("FileHash")
+                name = r.str("SongName"); artist = r.str("SingerName")
+                sec = seconds(r.str("Duration"))
+                let img = r.str("Image")
+                cover = img.hasPrefix("//") ? "https:"+img : img
             default: return nil
             }
             guard !id.isEmpty, seen.insert(id).inserted else { return nil }
@@ -223,7 +232,7 @@ enum API {
         case 0: rows = try await get(net+"cloudsearch/pc","s=\(q)&type=1&limit=20&offset=0").obj("result").rows("songs")
         case 1: rows = try await get("https://search.kuwo.cn/r.s?all=\(q)&ft=music&itemset=web_2013&client=kt&pn=0&rn=20&rformat=json&encoding=utf8").rows("abslist")
         case 2: rows = try await get("http://search.5sing.kugou.com/home/json?keyword=\(q)&sort=1&page=1&filter=0&type=0").rows("list")
-        case 3: rows = try await get("https://api.audius.co/v1/tracks/search?query=\(q)&limit=20&app_name=MusicDock").rows("data")
+        case 3: rows = try await get("https://api.audius.co/v1/tracks/search?query=\(q)&limit=20&app_name=ShiYin").rows("data")
         case 4: rows = try await array("https://ccmixter.org/api/query?f=json&search=\(q)&limit=5")
         case 5:
             let res = try await get("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=filetype%3Aaudio%20\(q)&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiextmetadatafilter=Artist")
@@ -255,6 +264,11 @@ enum API {
                 if items.count >= 20 { break }
             }
             return Array(items.prefix(20))
+        case 9:
+            rows = try await get("https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=20&w=\(q)&format=json").obj("data").obj("song").rows("list")
+        case 12:
+            let link = "https://songsearch.kugou.com/song_search_v2?keyword=\(q)&page=1&pagesize=20&platform=WebFilter&userid=-1&clientver=2000&iscorrection=1&privilege_filter=0&filter=10&appid=1014"
+            rows = try await get(link).obj("data").rows("lists")
         default: return try await playlist(keyword)
         }
         return parse(src,rows,high)
@@ -333,6 +347,11 @@ enum API {
                 let root = (obj["sip"] as? [String])?.first ?? ""
                 if !path.isEmpty { return try url(path.hasPrefix("http") ? path : root+path) }
             }
+        case 12:
+            let info = try await get("https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash="+id)
+            let path = info.str("url")
+            if path.hasPrefix("http") { return try url(path) }
+            throw URLError(.resourceUnavailable)
         default: return try url(t.link)
         }
         throw URLError(.resourceUnavailable)

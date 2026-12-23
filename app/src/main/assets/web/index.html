@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
-  <title>音乐坞 MusicDock · 音乐播放器</title>
+  <title>拾音 · 音乐播放器</title>
   <meta name="description" content="同步歌词、在线听歌与本地曲库。">
   <link rel="stylesheet" href="static/styles.css">
   <link rel="stylesheet" href="static/glass.css">
@@ -45,12 +45,12 @@
 
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="#now" data-view="now" aria-label="音乐坞首页">
+      <a class="brand" href="#now" data-view="now" aria-label="拾音首页">
         <span class="brand-mark" aria-hidden="true">
           <span></span><span></span><span></span><span></span>
         </span>
         <span class="brand-text">
-          <strong>音乐坞</strong>
+          <strong>拾音</strong>
           <small>MUSICDOCK</small>
         </span>
       </a>
@@ -59,6 +59,7 @@
         <button class="tab is-active" data-view="now" type="button"><svg><use href="#i-wave"/></svg>正在播放</button>
         <button class="tab" data-view="search" type="button"><svg><use href="#i-search"/></svg>搜索</button>
         <button class="tab" data-view="library" type="button"><svg><use href="#i-music"/></svg>曲库</button>
+        <button class="tab" data-view="local" type="button"><svg><use href="#i-folder"/></svg>本地</button>
       </nav>
 
       <div class="top-actions">
@@ -105,6 +106,7 @@
             <button class="btn btn-primary" id="searchBtn" type="submit">搜索</button>
           </div>
         </form>
+        <div class="history-row" id="searchHistory" hidden></div>
 
         <div class="filter-row">
           <details class="source-board">
@@ -150,6 +152,25 @@
           </div>
         </header>
         <div class="library-list" id="libraryList"></div>
+      </section>
+
+      <section class="view" id="view-local" aria-labelledby="localTitle" hidden>
+        <header class="page-head">
+          <div>
+            <h1 id="localTitle">本地音乐</h1>
+            <p id="localStats" class="page-sub">扫描手机里的歌曲，或选择指定文件夹。</p>
+          </div>
+          <div class="page-actions">
+            <div class="compact-search">
+              <svg><use href="#i-search"/></svg>
+              <input id="localFilter" type="search" placeholder="筛选本地歌曲" aria-label="筛选本地歌曲">
+            </div>
+            <button class="btn btn-ghost" id="scanLocalBtn" type="button"><svg><use href="#i-refresh"/></svg>扫描</button>
+            <button class="btn btn-ghost" id="pickFolderBtn" type="button"><svg><use href="#i-folder"/></svg>选目录</button>
+            <button class="btn btn-ghost" id="clearFoldersBtn" type="button">清空目录</button>
+          </div>
+        </header>
+        <div class="library-list" id="localList"></div>
       </section>
 
       <section class="view" id="view-settings" aria-labelledby="settingsTitle" hidden>
@@ -203,7 +224,7 @@
 
           <aside class="settings-aside">
             <h2>音源与边界</h2>
-            <p>登录状态保留在各平台的官方页面。音乐坞的搜索、试听和下载只使用公开音源，不读取登录凭据。</p>
+            <p>登录状态保留在各平台的官方页面。拾音的搜索、试听和下载只使用公开音源，不读取登录凭据。</p>
             <ul class="source-notes" id="sourceNotes"></ul>
             <p class="fine">本项目仅供个人学习与研究。音乐版权归各权利方所有，请支持正版。</p>
           </aside>

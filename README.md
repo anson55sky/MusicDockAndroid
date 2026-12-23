@@ -1,11 +1,11 @@
-# MusicDock for Android
+# 拾音 ShiYin（Android + iOS）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/)
 
-上游 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 的 Android 移植版，基线同步到 **v2.1.1**（含 2.0 液态玻璃播放器）。
+上游 [RuiC-MusicDock](https://github.com/HRuiCcc/RuiC-MusicDock) 的独立品牌移植版，前端基线同步到 v2.1.1（2.0 液态玻璃播放器）。现更名为 **拾音（ShiYin）**，包名 `com.sky.shiyin`，使用全新液态球图标。
 
-> 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可。
+> 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可（包名 `com.sky.shiyin`，与旧版不同，需要卸载旧版后安装）。
 
 **方案 C1**：Kotlin 重写后端 + WebView 保留原前端。前端 v2.1.1 共 14 个文件打入 assets，
 仅 `accounts.js` / `index.html` 改了登录文案（扫码 → 微信 / 手机号登录），其余原样未动，
@@ -76,9 +76,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 MusicDockAndroid/
 ├── app/src/main/
 │   ├── assets/web/              # 上游前端，原样拷贝，未改动
-│   ├── java/com/ruic/musicdock/
+│   ├── java/com/sky/shiyin/
 │   │   ├── MainActivity.kt      # WebView 宿主（唯一界面）
-│   │   ├── MusicDockApp.kt      # 装配所有服务，等价于上游 cli.py 的 serve
+│   │   ├── MusicDockApp.kt  # 应用装配（内部类名保留）      # 装配所有服务，等价于上游 cli.py 的 serve
 │   │   ├── core/                # 基础设施：配置、模型、HTTP、文本、音质
 │   │   ├── sources/             # 音源适配器 + 注册表 + 镜像
 │   │   ├── data/                # SQLite 曲库
@@ -96,6 +96,17 @@ MusicDockAndroid/
 ```
 
 ---
+
+
+---
+
+## 2.2.0（拾音 ShiYin）更新
+
+- **品牌独立**：更名「拾音 / SHIYIN」，安卓与 iOS 换用 AGNES 2.5flash 生成的液态球新图标，包名改为 `com.sky.shiyin`
+- **本地歌曲**（两端）：安卓扫描 MediaStore 全盘音频 + SAF 自选目录；iOS 扫描「文件」App 目录 + 自选目录书签。均通过**拾音内置播放器**播放，支持列表循环 / 单曲循环 / 随机播放 / 顺序播放
+- **安卓后台播放保活**：新增 `mediaPlayback` 前台服务 + 部分唤醒锁，切到其他 App 不再中断
+- **搜索历史**（两端）：本地保存最近 10 条搜索词，可一键重搜或清空
+- **iOS 音源补齐**：新增 QQ 音乐搜索与酷狗音乐（搜索 + 解析），音源面板现列出全部 11 个在线音源；汽水音乐因匿名接口需字节风控签名暂未接入
 
 ## iOS 版
 
@@ -140,7 +151,7 @@ MusicDockAndroid/
 
 | 产物 | 版本 | 大小 | 签名 |
 |---|---|---|---|
-| `app-debug.apk` | 2.1.1（versionCode 2） | 5.6 MB | debug（工程内 `debug.keystore`） |
+| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 5.9 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease

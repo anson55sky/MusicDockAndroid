@@ -37,7 +37,7 @@ struct Accounts: View {
                 .id(revision)
                 if MusicSite.all.isEmpty { Text("未能加载平台配置") }
             } footer: {
-                Text("在音乐坞内登录，系统会保存官网允许保留的会话。外部登录由对应 App 或浏览器管理。")
+                Text("在拾音内登录，系统会保存官网允许保留的会话。外部登录由对应 App 或浏览器管理。")
             }
             Section {
                 Button("清除站内登录",role:.destructive) { prompt = true }
@@ -45,7 +45,7 @@ struct Accounts: View {
             }
         }
         .disabled(clearing).navigationTitle("账号与登录")
-        .confirmationDialog("清除五个平台在音乐坞内的网页会话和站点数据？外部 App、浏览器、授权令牌和本地音乐均保留。",isPresented:$prompt,titleVisibility:.visible) {
+        .confirmationDialog("清除五个平台在拾音内的网页会话和站点数据？外部 App、浏览器、授权令牌和本地音乐均保留。",isPresented:$prompt,titleVisibility:.visible) {
             Button("清除全部站内登录",role:.destructive,action:clear)
         }
         .fullScreenCover(item:$activeSite,onDismiss:{revision += 1}) { site in
@@ -63,7 +63,7 @@ private struct SiteOptions: View {
         Form {
             if site.registration != nil {
                 Section {
-                    Button("授权音乐坞") { Task { await auth.begin(site) } }
+                    Button("授权拾音") { Task { await auth.begin(site) } }
                     if let state = auth.status(site) {
                         Text(state)
                         Button("移除本机授权",role:.destructive) { remove = true }
@@ -74,14 +74,14 @@ private struct SiteOptions: View {
                 if let date = UserDefaults.standard.object(forKey:site.webKey) as? Date {
                     Text("上次已登录 · "+date.formatted(date:.numeric,time:.shortened)).font(.footnote).foregroundStyle(.secondary)
                 }
-                Button("在音乐坞内登录 / 查看") { activeSite = site }
+                Button("在拾音内登录 / 查看") { activeSite = site }
                 Button("打开官方 App 或浏览器") {
                     Task {
                         if !(await auth.openOfficial(site.url)) { activeSite = site }
                     }
                 }
             } footer: {
-                Text("外部登录不会自动把账号授权给音乐坞。站内登录后，可再次进入官网查看个人内容。")
+                Text("外部登录不会自动把账号授权给拾音。站内登录后，可再次进入官网查看个人内容。")
             }
         }
         .navigationTitle(site.name)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">音乐坞</string>
+    <string name="app_name">拾音</string>
     <string name="download_channel_name">下载进度</string>
     <string name="download_channel_desc">批量下载音乐时的常驻通知</string>
 </resources>

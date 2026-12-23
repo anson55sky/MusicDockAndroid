@@ -48,7 +48,7 @@ xcodebuild -project MusicDock.xcodeproj -scheme MusicDock -configuration Debug \
 # 3) 装进模拟器运行
 xcrun simctl boot "iPhone 17"
 xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/MusicDock.app
-xcrun simctl launch booted com.ruic.musicdock
+xcrun simctl launch booted com.sky.shiyin
 ```
 
 > **沙箱环境注意**：如果 `xcodebuild` 报
@@ -76,3 +76,23 @@ xcrun simctl launch booted com.ruic.musicdock
 
 - `GLKit` 在 iOS 27 SDK 里已弃用但可用，编译只有 deprecation 警告，不影响运行
 - 上游说这套 iOS 代码「尚未在 Xcode 编译过」——本次已实测：编译通过、模拟器可运行、搜索与解析可用
+
+---
+
+## 拾音 2.2.0 变更
+
+- 更名「拾音 / SHIYIN」，Bundle ID `com.sky.shiyin`，新液态球图标
+- 音源补齐：QQ 音乐搜索、酷狗音乐（搜索 + 解析）；音源面板列出 11 个在线音源
+- 本地音乐：曲库页新增「本地扫描 / 选目录」；可扫描「文件」App 中的音频或授权文件夹，用内置 AVPlayer 播放
+- 播放模式：列表循环 / 单曲循环 / 随机播放 / 顺序播放（4 档）
+- 搜索历史：最近 10 条，保存在 UserDefaults
+- 汽水音乐因匿名接口需字节风控签名，暂未接入
+
+## 发给其他用户用（分发）
+
+免费 Apple ID 只能给自己装（7 天过期），不能分发。要给别人用需加入 **Apple Developer Program（$99/年）**，然后二选一：
+
+1. **TestFlight（推荐）**：Archive 后上传到 App Store Connect → 在 TestFlight 里添加内测用户或生成公开邀请链接 → 对方装 TestFlight App 后点链接安装；每版 90 天有效，最多 1 万测试员
+2. **Ad Hoc**：在开发者后台登记对方设备的 UDID（最多 100 台/年），导出 Ad Hoc 签名 IPA 发给对方安装；一年有效
+
+> 不建议上架 App Store：本项目聚合商业平台公开接口，审核大概率因版权被拒。

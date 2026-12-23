@@ -1,4 +1,4 @@
-/* MusicDock 前端：原生 JS，无构建步骤。所有用户数据都走 textContent，避免 XSS。 */
+/* 拾音前端：原生 JS，无构建步骤。所有用户数据都走 textContent，避免 XSS。 */
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -40,6 +40,8 @@ const state = {
   },
   queue: { active: [], recent: [] },
   library: [],
+  localSongs: [],
+  localFilter: "",
   settings: null,
   playing: null,
   searchSource: null,
@@ -200,6 +202,7 @@ async function init() {
     if (!event.target.closest(".source-board")) $(".source-board").open = false;
   });
   buildSuggestions();
+  renderSearchHistory();
   initAmbient();
   initPlayer();
   initAccounts();
@@ -309,6 +312,25 @@ function bindGlobalEvents() {
     state.libraryFilter = event.target.value.trim();
     renderLibrary();
   });
+
+  $("#localFilter").addEventListener("input", (event) => {
+    state.localFilter = event.target.value.trim();
+    renderLocal();
+  });
+  $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs());
+  $("#pickFolderBtn").addEventListener("click", () => {
+    if (!window.ShiYinNative?.pickFolder) {
+      toast("当前版本不支持选目录", "请使用拾音 Android 版。", "error");
+      return;
+    }
+    window.ShiYinNative.pickFolder();
+  });
+  $("#clearFoldersBtn").addEventListener("click", async () => {
+    await api("api/local/folders", { method: "DELETE", body: "{}" });
+    loadLocalSongs();
+  });
+  $("#localList").addEventListener("click", handleLocalAction);
+  window.onShiyinFolderPicked = () => loadLocalSongs();
 
   $("#settingsForm").addEventListener("submit", saveSettings);
   $("#libraryList").addEventListener("click", handleLibraryAction);
@@ -536,6 +558,7 @@ function visibleResults() {
 }
 
 function runSearch(keyword) {
+  saveSearchHistory(keyword);
   state.searchSource?.close();
   document.body.classList.add("has-search");
   const url = new URL(location.href);
@@ -1117,6 +1140,12 @@ function closeQueue() {
 }
 
 async function openMusicFolder() {
+  // 安卓端：不再跳系统文件管理器（那里点歌会用系统播放器），
+  // 直接进拾音自己的「本地」页，用内置播放器 + 循环/随机模式播放。
+  if (window.ShiYinNative?.pickFolder) {
+    switchView("local");
+    return;
+  }
   try {
     await api("api/open-folder", { method: "POST", body: "{}" });
   } catch (error) {
@@ -1646,10 +1675,114 @@ function confirmDialog(title, message, confirmLabel = "确认删除") {
   });
 }
 
+/* ---------- 本地歌曲（设备扫描 + 自选目录） ---------- */
+
+function filteredLocal() {
+  const kw = state.localFilter.toLowerCase();
+  if (!kw) return state.localSongs;
+  return state.localSongs.filter(item =>
+    [item.title, item.artist_text, item.album, item.origin].join(" ").toLowerCase().includes(kw)
+  );
+}
+
+function localRow(item) {
+  const row = el("div", { class: "lib-row", dataset: { lid: item.id } });
+  row.append(
+    el("div", { class: "track-main" },
+      coverNode({}, "cover"),
+      el("div", { class: "track-text" },
+        el("span", { class: "t-title", text: item.title, title: item.title }),
+        el("span", { class: "t-artist" },
+          item.artist_text ? item.artist_text + " · " : "",
+          el("span", { class: "lib-origin", text: item.origin || "本地" })
+        )
+      )
+    ),
+    el("div", { class: "lib-size", text: fmtBytes(item.size || 0) }),
+    el("div", { class: "row-actions" },
+      el("button", { type: "button", class: "row-btn", dataset: { local: "play", id: item.id }, title: "在拾音内播放", "aria-label": "播放" }, icon("play"))
+    )
+  );
+  return row;
+}
+
+function renderLocal() {
+  const container = $("#localList");
+  const list = filteredLocal();
+  if (!list.length) {
+    container.replaceChildren(
+      el("div", { class: "blank-state" },
+        el("h2", { text: "没有扫描到本地歌曲" }),
+        el("p", { text: "点「扫描」读取手机里的音频，或点「选目录」指定文件夹。" })
+      )
+    );
+    return;
+  }
+  container.replaceChildren(...list.map(localRow));
+}
+
+async function loadLocalSongs() {
+  const container = $("#localList");
+  container.replaceChildren(...Array.from({ length: 4 }, () => skeletonRow(0)));
+  try {
+    const payload = await api("api/local");
+    state.localSongs = payload.items || [];
+    const folders = payload.folders || [];
+    $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
+      (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");
+    renderLocal();
+  } catch (error) {
+    container.replaceChildren(el("div", { class: "blank-state" }, el("p", { text: "扫描失败：" + error.message })));
+  }
+}
+
+function handleLocalAction(event) {
+  const button = event.target.closest("[data-local]");
+  if (!button || button.dataset.local !== "play") return;
+  const item = state.localSongs.find(x => x.id === button.dataset.id);
+  if (item) playLocalItem(item);
+}
+
+/* ---------- 搜索历史 ---------- */
+
+const SEARCH_HISTORY_KEY = "shiyin.searchHistory";
+
+function searchHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter(x => typeof x === "string").slice(0, 10) : [];
+  } catch { return []; }
+}
+
+function saveSearchHistory(keyword) {
+  const text = (keyword || "").trim();
+  if (!text) return;
+  const list = searchHistory().filter(x => x !== text);
+  list.unshift(text);
+  localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, 10)));
+  renderSearchHistory();
+}
+
+function renderSearchHistory() {
+  const box = $("#searchHistory");
+  if (!box) return;
+  const list = searchHistory();
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.replaceChildren(
+    el("span", { class: "history-label", text: "最近搜索" }),
+    ...list.map(word => el("button", { type: "button", text: word, onclick: () => runSearch(word) })),
+    el("button", {
+      type: "button", class: "history-clear", text: "清空",
+      onclick: () => { localStorage.removeItem(SEARCH_HISTORY_KEY); renderSearchHistory(); },
+    })
+  );
+}
+
 /* ---------- 视图切换 ---------- */
 
 function switchView(view) {
-  if (!["now", "search", "library", "settings"].includes(view)) view = "search";
+  if (!["now", "search", "library", "local", "settings"].includes(view)) view = "search";
   if (view === "now" && !state.playing) startList([sampleTrack], 0, false);
   document.body.dataset.view = view;
   const previous = state.view;
@@ -1678,13 +1811,14 @@ function switchView(view) {
     history.replaceState(null, "", url);
   }
   if (view === "library") loadLibrary();
+  if (view === "local") loadLocalSongs();
   if (view === "settings") loadSettings();
   window.scrollTo(0, 0);
 }
 
 function routeFromHash() {
   const view = location.hash.replace("#", "");
-  switchView(["now", "search", "library", "settings"].includes(view) ? view : location.search ? "search" : "now");
+  switchView(["now", "search", "library", "local", "settings"].includes(view) ? view : location.search ? "search" : "now");
 }
 
 init();

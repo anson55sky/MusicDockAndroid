@@ -12,7 +12,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 private enum Vault {
     private static func query(_ name: String) -> [String:Any] {
         [kSecClass as String:kSecClassGenericPassword,
-         kSecAttrService as String:"com.ruic.musicdock.oauth.v1",
+         kSecAttrService as String:"com.sky.shiyin.oauth.v1",
          kSecAttrAccount as String:name]
     }
     static func read<T:Decodable>(_ name: String) -> T? {
@@ -45,7 +45,7 @@ final class Authorization: ObservableObject {
 
     func status(_ site: MusicSite) -> String? {
         guard let r = site.registration, let grant: MusicSite.Grant = Vault.read("grant."+site.id) else { return nil }
-        return grant.expires > Date() && grant.client == r.clientID ? "已授权音乐坞" : "授权已过期，请重新授权"
+        return grant.expires > Date() && grant.client == r.clientID ? "已授权拾音" : "授权已过期，请重新授权"
     }
     func remove(_ site: MusicSite) {
         running[site.id] = nil
