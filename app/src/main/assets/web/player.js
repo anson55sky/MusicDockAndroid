@@ -130,10 +130,63 @@ function playLocalItem(item) {
   startList(list, list.findIndex(x => x.id === item.id));
 }
 
-/* 通知安卓原生层：播放中启动 mediaPlayback 前台服务保活，暂停/结束就停掉 */
-function nativePlaying(on) {
-  try { window.ShiYinNative?.setPlaying(Boolean(on)); } catch {}
+/* 通知安卓原生层：播放中启动 mediaPlayback 前台服务保活 + 锁屏播放控制。
+   暂停时延迟 400ms 再停服务，避免切歌瞬间 pause→play 造成服务反复启停冲突。 */
+let nativeStopTimer = null;
+
+function nativeCoverUrl(track) {
+  if (!track) return "";
+  let path = "";
+  if (track.kind === "preview" && /^https?:\/\//i.test(track.cover_url || "")) {
+    path = `api/artwork/${encodeURIComponent(track.uid)}`;
+  } else if (track.kind === "library") {
+    path = `api/library/${track.id}/cover`;
+  }
+  return path ? location.origin + "/" + path : "";
 }
+
+function syncNativeNowPlaying(playing) {
+  const bridge = window.ShiYinNative;
+  if (!bridge?.updateNowPlaying || !state.playing) return;
+  const t = state.playing, audio = $("#audio");
+  const dur = Number.isFinite(audio.duration) && audio.duration > 0
+    ? Math.round(audio.duration) : (t.duration || 0);
+  try {
+    bridge.updateNowPlaying(
+      String(t.title || "拾音"),
+      String(t.artist_text || "正在播放"),
+      dur, Boolean(playing), nativeCoverUrl(t),
+    );
+  } catch {}
+}
+
+function nativePlaying(on) {
+  if (nativeStopTimer) { clearTimeout(nativeStopTimer); nativeStopTimer = null; }
+  if (on) {
+    try { window.ShiYinNative?.setPlaying(true); } catch {}
+    syncNativeNowPlaying(true);
+    return;
+  }
+  nativeStopTimer = setTimeout(() => {
+    nativeStopTimer = null;
+    const a = $("#audio");
+    if (a && !a.paused) return;
+    try { window.ShiYinNative?.setPlaying(false); } catch {}
+    syncNativeNowPlaying(false);
+  }, 400);
+}
+
+/* 锁屏 / 通知栏 / 媒体按键的统一处理入口（由安卓原生层调用） */
+window.ShiYinMediaControl = {
+  handle(action) {
+    const audio = $("#audio");
+    if (action === "play") { if (audio.paused) playAudio(); }
+    else if (action === "pause") { audio.pause(); }
+    else if (action === "toggle") { togglePlayback(); }
+    else if (action === "next") { advance(1); }
+    else if (action === "prev") { advance(-1); }
+  },
+};
 
 function startList(list, index = 0, autoplay = true) {
   if (!list[index]) return toast("找不到文件", "请检查歌曲位置是否发生了变化。", "error");
@@ -232,6 +285,7 @@ function loadSong(index, autoplay = true) {
   else audio.src = `api/preview/${encodeURIComponent(track.uid)}`;
   loadLyrics();
   updatePlayerProgress();
+  syncNativeNowPlaying(autoplay);
   if (autoplay) playAudio();
   if (state.view === "search") {
     for (const row of $$("#results [data-uid]")) row.classList.toggle("is-playing", row.dataset.uid === track.uid);
@@ -431,6 +485,29 @@ function initPlayer() {
     for (const [key,fn] of Object.entries({play:playAudio,pause:() => audio.pause(),previoustrack:() => advance(-1),nexttrack:() => advance(1)})) {
       try { navigator.mediaSession.setActionHandler(key,fn); } catch {}
     }
+  }
+  // 播放页上下滑动切歌（避开歌词滚动区、进度条与按钮）
+  const stage = $("#view-now");
+  if (stage) {
+    let startY = 0, startX = 0, startTarget = null;
+    stage.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startTarget = e.target;
+    }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (startTarget === null || !e.changedTouches.length) return;
+      if (startTarget.closest("#verses, #playerSeek, input, button, a, .lyric-float")) {
+        startTarget = null; return;
+      }
+      const dy = e.changedTouches[0].clientY - startY;
+      const dx = e.changedTouches[0].clientX - startX;
+      startTarget = null;
+      if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx) * 1.3) return;
+      if (dy < 0) { advance(1); toast("下一首", (state.playing && state.playing.title) || "", "info"); }
+      else { advance(-1); toast("上一首", (state.playing && state.playing.title) || "", "info"); }
+    }, { passive: true });
   }
   startList([sampleTrack], 0, false);
 }

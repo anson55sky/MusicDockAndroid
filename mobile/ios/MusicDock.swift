@@ -257,6 +257,11 @@ struct Home: View {
                 }
             }.padding(14).glass(27).padding(.horizontal,16)
         }
+        .simultaneousGesture(DragGesture(minimumDistance: 60).onEnded { value in
+            let dy = value.translation.height, dx = value.translation.width
+            guard abs(dy) > 70, abs(dy) > abs(dx) * 1.3 else { return }
+            p.step(dy < 0 ? 1 : -1)
+        })
     }
     private var browser: some View {
         let tracks = shown

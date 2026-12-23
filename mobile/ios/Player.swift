@@ -39,9 +39,10 @@ final class Player: ObservableObject {
         updateArt(current)
         observer = audio.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.4,preferredTimescale:600),queue:.main) { [weak self] time in
             Task { @MainActor in
-                guard let self, self.playing, self.tab == 0, time.seconds.isFinite else { return }
+                guard let self, self.playing, time.seconds.isFinite else { return }
                 self.elapsed = max(0,time.seconds)
                 if let d = self.audio.currentItem?.duration.seconds, d.isFinite && d > 0 { self.duration = d }
+                self.publish()
             }
         }
         let center = MPRemoteCommandCenter.shared()
@@ -290,10 +291,14 @@ final class Player: ObservableObject {
         publish()
     }
     private func publish() {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String:Any] = [
             MPMediaItemPropertyTitle:current.title,MPMediaItemPropertyArtist:current.artist,
             MPMediaItemPropertyPlaybackDuration:duration,MPNowPlayingInfoPropertyElapsedPlaybackTime:elapsed,
             MPNowPlayingInfoPropertyPlaybackRate:playing ? 1.0 : 0.0
         ]
+        if let image {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize:image.size) { _ in image }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }

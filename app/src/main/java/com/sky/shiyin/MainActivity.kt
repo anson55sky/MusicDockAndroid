@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        instance = this
 
         webView = WebView(this).apply {
             setBackgroundColor(0xFF0E0E10.toInt())
@@ -647,7 +648,7 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /** 供前端调用的原生能力：选目录、后台播放保活 */
+    /** 供前端调用的原生能力：选目录、后台播放保活、锁屏播放控制 */
     private inner class ShiyinBridge {
         @JavascriptInterface
         fun pickFolder() {
@@ -656,8 +657,19 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setPlaying(playing: Boolean) {
-            if (playing) PlaybackService.start(this@MainActivity)
-            else PlaybackService.stop(this@MainActivity)
+            runOnUiThread {
+                if (playing) PlaybackService.start(this@MainActivity)
+                else PlaybackService.stop(this@MainActivity)
+            }
+        }
+
+        /** 同步锁屏/通知栏里的曲目信息 */
+        @JavascriptInterface
+        fun updateNowPlaying(title: String, artist: String, durationSec: Long, playing: Boolean, coverUrl: String?) {
+            runOnUiThread {
+                if (playing) PlaybackService.start(this@MainActivity)
+                PlaybackService.updateMetadata(title, artist, durationSec, playing, coverUrl)
+            }
         }
 
         @JavascriptInterface
@@ -697,6 +709,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         closeLoginWindow()
         runCatching {
             webView.loadUrl("about:blank")
@@ -705,8 +718,36 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private companion object {
+    companion object {
         const val REQUEST_NOTIFICATION = 1001
         const val REQUEST_AUDIO = 1002
+
+        @Volatile
+        var instance: MainActivity? = null
+
+        /** 供 PlaybackService 自检：查询 WebView 里 <audio> 是否真的在播 */
+        fun queryAudioPlaying(callback: (Boolean) -> Unit) {
+            val activity = instance ?: return callback(false)
+            activity.runOnUiThread {
+                runCatching {
+                    activity.webView.evaluateJavascript(
+                        "Boolean(document.getElementById('audio') && !document.getElementById('audio').paused)",
+                    ) { raw -> callback(raw == "true") }
+                }.onFailure { callback(false) }
+            }
+        }
+
+        /** 锁屏 / 通知栏 / 媒体按键的统一控制入口 */
+        fun dispatchMediaAction(action: String) {
+            val activity = instance ?: return
+            activity.runOnUiThread {
+                runCatching {
+                    activity.webView.evaluateJavascript(
+                        "window.ShiYinMediaControl && window.ShiYinMediaControl.handle('$action')",
+                        null,
+                    )
+                }
+            }
+        }
     }
 }
