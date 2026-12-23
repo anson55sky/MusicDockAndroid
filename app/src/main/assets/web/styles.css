@@ -1113,3 +1113,6 @@ body.drawer-open .toasts { right: 486px; }
 .history-row .history-clear { border:none; background:none; color:var(--muted, #9aa3b5); font-size:12px; margin-left:auto; }
 .history-label { color:var(--muted, #9aa3b5); font-size:12px; }
 .lib-origin { font-size:11px; color:var(--muted, #9aa3b5); }
+
+/* 更新弹窗说明 */
+.update-notes { white-space: pre-wrap; word-break: break-word; font-size:12px; line-height:1.6; max-height:220px; overflow:auto; margin:10px 0 0; opacity:.85; }

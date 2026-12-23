@@ -727,13 +727,13 @@ class MainActivity : AppCompatActivity() {
 
         /** 供 PlaybackService 自检：查询 WebView 里 <audio> 是否真的在播 */
         fun queryAudioPlaying(callback: (Boolean) -> Unit) {
-            val activity = instance ?: return callback(false)
+            val activity = instance ?: return callback(true)
             activity.runOnUiThread {
                 runCatching {
                     activity.webView.evaluateJavascript(
                         "Boolean(document.getElementById('audio') && !document.getElementById('audio').paused)",
-                    ) { raw -> callback(raw == "true") }
-                }.onFailure { callback(false) }
+                    ) { raw -> callback(raw != "false") }
+                }.onFailure { callback(true) }
             }
         }
 

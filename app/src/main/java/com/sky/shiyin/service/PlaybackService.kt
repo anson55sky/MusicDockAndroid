@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -140,12 +139,9 @@ class PlaybackService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var session: MediaSession? = null
-    private var audioManager: AudioManager? = null
-    private var focusListener: AudioManager.OnAudioFocusChangeListener? = null
     private var receiver: BroadcastReceiver? = null
     private var coverBitmap: Bitmap? = null
     private var coverSeq = 0
-    private var focusRequest: android.media.AudioFocusRequest? = null
 
     private var title = "拾音"
     private var artist = "正在播放"
@@ -226,7 +222,6 @@ class PlaybackService : Service() {
                     startForeground(NOTIFICATION_ID, buildNotification())
                     syncSession()
                     acquireWakeLock()
-                    requestAudioFocus()
                     running = true
                     mainHandler.removeCallbacksAndMessages(null)
                     mainHandler.postDelayed(healthCheck, HEALTH_INTERVAL_MS)
@@ -367,50 +362,12 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun requestAudioFocus() {
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        audioManager = am
-        focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    // 其他 App 抢焦点时暂停，避免两边同时出声
-                    dispatch("pause")
-                }
-                else -> {}
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val attrs = android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            focusRequest = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(focusListener!!)
-                .build()
-            am.requestAudioFocus(focusRequest ?: return)
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        }
-    }
-
     private fun release() {
         running = false
         serviceInstance = null
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         wakeLock = null
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-            } else {
-                @Suppress("DEPRECATION") focusListener?.let { audioManager?.abandonAudioFocus(it) }
-            }
-        }
-        focusRequest = null
-        focusListener = null
         runCatching { session?.isActive = false; session?.release() }
         session = null
         runCatching { receiver?.let { unregisterReceiver(it) } }

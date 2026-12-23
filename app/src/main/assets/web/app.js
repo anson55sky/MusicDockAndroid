@@ -210,6 +210,7 @@ async function init() {
   connectEvents();
   routeFromHash();
   refreshLibraryStats();
+  checkUpdate();
   const initialQuery = new URLSearchParams(location.search).get("q");
   if (initialQuery) {
     switchView("search");
@@ -1790,6 +1791,48 @@ function renderSearchHistory() {
       onclick: () => { localStorage.removeItem(SEARCH_HISTORY_KEY); renderSearchHistory(); },
     })
   );
+}
+
+/* ---------- APP 更新提醒 ---------- */
+
+async function checkUpdate() {
+  try {
+    const info = await api("api/update");
+    if (!info || !info.has_update || !info.latest) return;
+    if (localStorage.getItem("shiyin.ignoredVersion") === info.latest) return;
+
+    const notes = (info.notes || "")
+      .split("\n")
+      .map(line => line.replace(/^#+\s*/, "").trim())
+      .filter(line => line && !line.startsWith("---") && !/^[-\s]+$/.test(line))
+      .slice(0, 8)
+      .join("\n");
+    const body = el("div", {},
+      el("p", { text: `当前版本 ${info.current}，发现新版本 ${info.latest}。建议更新以获得新功能与修复。` }),
+      notes ? el("pre", { class: "update-notes", text: notes }) : null,
+    );
+    openModal({
+      title: "发现新版本",
+      body,
+      footer: [
+        el("button", {
+          type: "button", class: "btn btn-ghost",
+          onclick: () => {
+            localStorage.setItem("shiyin.ignoredVersion", info.latest);
+            closeModal();
+          },
+        }, "暂不更新"),
+        el("button", {
+          type: "button", class: "btn btn-primary",
+          onclick: () => {
+            closeModal();
+            window.open(info.url || "https://github.com/anson55sky/MusicDockAndroid/releases/latest", "_blank", "noopener,noreferrer");
+          },
+        }, "立即更新"),
+      ],
+      onClose: () => { localStorage.setItem("shiyin.ignoredVersion", info.latest); },
+    });
+  } catch {}
 }
 
 /* ---------- 视图切换 ---------- */

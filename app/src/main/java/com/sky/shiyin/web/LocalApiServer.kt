@@ -14,6 +14,7 @@ import com.sky.shiyin.core.Http
 import com.sky.shiyin.core.Logs
 import com.sky.shiyin.core.TextUtils
 import com.sky.shiyin.core.Track
+import com.sky.shiyin.core.asStr
 import com.sky.shiyin.service.DownloadService
 import com.sky.shiyin.service.LocalSongs
 import com.sky.shiyin.service.MediaStoreHelper
@@ -375,6 +376,9 @@ object LocalApiServer {
                 LocalSongs.clearFolders(app)
                 sendJson(out, 200, linkedMapOf("ok" to true))
             }
+
+            // ---- 更新检查 ----
+            path == "/api/update" -> handleUpdateCheck(out)
 
             // ---- 其它 ----
             path == "/api/open-folder" -> handleOpenFolder(out)
@@ -910,6 +914,65 @@ object LocalApiServer {
         } catch (e: Exception) {
             Logs.w("本地音频流中断：$id ${e.message}")
         }
+    }
+
+    // ---------------------------------------------------------------- 更新检查
+
+    private var updateCachedAt = 0L
+    private var updateCache: Map<String, Any?> = emptyMap()
+
+    /** 查询 GitHub 最新 Release，与当前 Config.VERSION 比较；6 小时缓存，失败静默。 */
+    private fun handleUpdateCheck(out: OutputStream) {
+        val now = System.currentTimeMillis()
+        if (now - updateCachedAt < 6 * 3600_000L && updateCache.isNotEmpty()) {
+            sendJson(out, 200, updateCache)
+            return
+        }
+        val current = Config.VERSION
+        val payload = linkedMapOf<String, Any?>(
+            "current" to current, "latest" to current, "has_update" to false,
+            "url" to "https://github.com/anson55sky/MusicDockAndroid/releases/latest",
+            "notes" to "", "published_at" to "",
+        )
+        val result = runCatching {
+            runBlocking {
+                withTimeoutOrNull(8_000L) {
+                    Http.fetchJson(
+                        method = "GET",
+                        url = "https://api.github.com/repos/anson55sky/MusicDockAndroid/releases/latest",
+                        headers = mapOf("Accept" to "application/vnd.github+json"),
+                    )
+                }
+            }
+        }.getOrNull()
+        if (result != null) {
+            val tag = Http.dig(result, "tag_name").asStr().trimStart('v', 'V')
+            val notes = Http.dig(result, "body").asStr()
+            val published = Http.dig(result, "published_at").asStr()
+            val htmlUrl = Http.dig(result, "html_url").asStr()
+                .ifEmpty { "https://github.com/anson55sky/MusicDockAndroid/releases/latest" }
+            payload["latest"] = tag.ifEmpty { current }
+            payload["has_update"] = tag.isNotEmpty() && versionGreater(tag, current)
+            payload["notes"] = notes
+            payload["published_at"] = published
+            payload["url"] = htmlUrl
+        }
+        updateCache = payload
+        updateCachedAt = now
+        sendJson(out, 200, payload)
+    }
+
+    /** 比较 x.y.z 形式版本号：x > y 返回 true */
+    private fun versionGreater(latest: String, current: String): Boolean {
+        fun parts(s: String) = Regex("\\d+").findAll(s).map { it.value.toIntOrNull() ?: 0 }.toList()
+        val a = parts(latest)
+        val b = parts(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrNull(i) ?: 0
+            val y = b.getOrNull(i) ?: 0
+            if (x != y) return x > y
+        }
+        return false
     }
 
     private fun handleLibraryLyrics(out: OutputStream, itemId: Long?) {

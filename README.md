@@ -155,7 +155,7 @@ MusicDockAndroid/
 
 | 产物 | 版本 | 大小 | 签名 |
 |---|---|---|---|
-| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 6.2 MB | debug（工程内 `debug.keystore`） |
+| `ShiYin-2.2.0-debug.apk` | 2.2.0（versionCode 3） | 6.1 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease

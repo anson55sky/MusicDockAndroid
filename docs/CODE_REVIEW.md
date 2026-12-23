@@ -30,3 +30,15 @@
 - 安卓：`./build-local.sh assembleDebug` 编译通过，零错误
 - iOS：`xcrun swiftc` 核心测试通过 + `xcodebuild` 模拟器构建成功
 - JS：`node --check player.js` 通过
+
+## 二轮审查（真机反馈「点播放出第一个声音就没了」）
+
+| 级别 | 位置 | 问题 | 修复 |
+|---|---|---|---|
+| 致命 | `PlaybackService.requestAudioFocus` | 播放服务主动 `requestAudioFocus(AUDIOFOCUS_GAIN)`，与 WebView/Chromium 内置的音频焦点管理冲突，刚出声就被系统判定焦点丢失而暂停 | 移除服务侧主动抢焦点与焦点监听，交给 Chromium 自行管理；只保留 MediaSession + 前台服务 + 唤醒锁 |
+| 警告 | `MainActivity.queryAudioPlaying` | 自检查询失败时回调 false，可能误判「已停止播放」而停掉保活服务，导致后台断播 | 查询失败保守返回 true，仅明确收到 `"false"` 才停服务 |
+
+### 本轮新增
+
+- `/api/update`：查询 GitHub 最新 Release，6 小时缓存 + 8 秒超时 + 失败静默，对比 `Config.VERSION`
+- 前端 `checkUpdate()`：发现新版本弹窗，提供「立即更新」（打开 Release 页）与「暂不更新」（记住忽略版本）
