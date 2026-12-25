@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 扫描结果只保存 id → content:// URI 的映射，前端只能通过 /api/local/stream?id=... 播放，
  * 不会把设备文件路径直接暴露给 WebView。
  *
- * 对应 iOS 侧：Library 里的本地音频导入 + 目录选择。
+ * 对应本地音频导入 + 目录选择（自选目录持久授权）。
  */
 object LocalSongs {
 

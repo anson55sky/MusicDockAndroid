@@ -1,9 +1,9 @@
-# 拾音 ShiYin（Android + iOS + macOS + Windows）
+# 拾音 ShiYin（Android + macOS + Windows）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/)
 
-**拾音（ShiYin）** 是一款本地优先的多音源音乐搜索、下载与播放工作台，覆盖 **Android / iOS / macOS / Windows** 四端，包名 `com.sky.shiyin`，使用全新液态球图标。
+**拾音（ShiYin）** 是一款本地优先的多音源音乐搜索、下载与播放工作台，覆盖 **Android / macOS / Windows** 三端，包名 `com.sky.shiyin`，使用全新液态球图标。
 
 > 想直接装？到 [Releases](https://github.com/anson55sky/MusicDockAndroid/releases) 下载 APK 即可（包名 `com.sky.shiyin`，与旧版不同，需要卸载旧版后安装）。
 
@@ -68,7 +68,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 首次启动会申请通知权限（Android 13+）和读取音频权限；允许后下载进度才能显示在通知栏，本地歌曲扫描才可用。
 
-> ⚠️ **侧载安装会弹系统安全提醒**（荣耀/华为的「未经安全审核」「未通过开发者验证」、iOS 的「信任开发者」），
+> ⚠️ **侧载安装会弹系统安全提醒**（荣耀/华为的「未经安全审核」「未通过开发者验证」），
 > 这是未上架自签应用的正常提示，如何处理见 **[docs/INSTALL.md](docs/INSTALL.md)**（含逐屏截图说明）。
 > 从旧版升级需要先卸载旧版（包名已改为 `com.sky.shiyin`）。
 
@@ -93,10 +93,6 @@ MusicDockAndroid/
 │   ├── native/                  # Rust 后端 + macOS/Windows 原生窗口
 │   ├── web/                     # 与手机端同一份前端
 │   └── packaging/               # 图标与 Windows 打包脚本
-├── mobile/                      # iOS 原生版
-│   ├── ios/                     # Xcode 工程 + SwiftUI 源码，见 mobile/ios/README.md
-│   ├── shared/                  # 着色器、示例曲目等共用资源
-│   └── tests/                   # CoreTests.swift
 └── docs/
     ├── BUILD.md                 # 构建与排错
     ├── TRANSLATION_MAP.md       # Python → Kotlin 逐函数对照
@@ -110,28 +106,15 @@ MusicDockAndroid/
 
 ## 2.2.1（拾音 ShiYin）更新
 
-- **品牌独立**：更名「拾音 / SHIYIN」，安卓与 iOS 换用 AGNES 2.5flash 生成的液态球新图标，包名改为 `com.sky.shiyin`
-- **本地歌曲**（两端）：安卓扫描 MediaStore 全盘音频 + SAF 自选目录；iOS 扫描「文件」App 目录 + 自选目录书签。均通过**拾音内置播放器**播放，支持列表循环 / 单曲循环 / 随机播放 / 顺序播放
+- **品牌独立**：更名「拾音 / SHIYIN」，安卓换用 AGNES 2.5flash 生成的液态球新图标，包名改为 `com.sky.shiyin`
+- **本地歌曲**：安卓扫描 MediaStore 全盘音频 + SAF 自选目录。通过**拾音内置播放器**播放，支持列表循环 / 单曲循环 / 随机播放 / 顺序播放
 - **安卓后台播放保活**：新增 `mediaPlayback` 前台服务 + 部分唤醒锁，切到其他 App 不再中断
-- **搜索历史**（两端）：本地保存最近 10 条搜索词，可一键重搜或清空
-- **iOS 音源补齐**：新增 QQ 音乐搜索与酷狗音乐（搜索 + 解析），音源面板现列出全部 11 个在线音源；汽水音乐因匿名接口需字节风控签名暂未接入
+- **搜索历史**：本地保存最近 10 条搜索词，可一键重搜或清空
 
 ## 桌面版（macOS / Windows）
 
 基于 Rust + 系统 WebView（macOS WKWebView / Windows WebView2），与手机端共用前端与后端接口规范，约 3.9 MB。
 macOS 已在本机编译出 DMG/ZIP；Windows 需在 Windows 电脑上执行一键打包脚本。详见 [`desktop/README.md`](desktop/README.md)。
-
----
-
-## iOS 版
-
-`mobile/` 下是上游的**原生 SwiftUI 轻量版**（不是 WebView 壳）：液态球、搜索、试听、下载、曲库、站内登录。
-已用 Xcode 27.0 + iOS 27 模拟器编译运行通过（核心测试通过、网易云搜索与直链解析实测可用）。
-构建、模拟器运行、真机免费 Apple ID 签名步骤见 [`mobile/ios/README.md`](mobile/ios/README.md)。
-
-> 与安卓版差别：iOS 是上游轻量版（10 音源、无镜像无损）；安卓是完整 C1 移植（11 音源 + 镜像无损 + 完整前端）。
-
----
 
 ## 与上游的关键差异
 
@@ -182,7 +165,7 @@ macOS 已在本机编译出 DMG/ZIP；Windows 需在 Windows 电脑上执行一�
 2. **从旧版升级需要卸载**：2.2.0 改名为「拾音」并换了包名 `com.sky.shiyin`（旧版为 `com.ruic.musicdock`），
    不能直接覆盖安装。已下载到手机里的音频文件不受影响，App 内曲库记录会清空。
    从 2.2.0 起 keystore 已固定进工程（`debug.keystore`），后续版本可正常覆盖升级。
-3. **侧载安全提示**：未上架应用必然触发厂商安全提醒 / iOS 信任开发者，说明见 `docs/INSTALL.md`。
+3. **侧载安全提示**：未上架应用必然触发厂商安全提醒，说明见 `docs/INSTALL.md`。
 4. **release 复用 debug 签名**：自用侧载没问题，但不能上架、不能覆盖安装别人的包。
 5. **jaudiotagger 的 awt 依赖**：已改用 `AndroidArtwork` 绕开（见 `PORTING_NOTES` 10.4），
    但 dex 里仍残留 `java/awt` 符号（jaudiotagger 整包打入所致），只要不调用

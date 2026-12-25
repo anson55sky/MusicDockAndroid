@@ -17,10 +17,6 @@ build/
 .gradle-home/
 .tmp-dex/
 
-# Xcode 用户状态
-xcuserdata/
-*.xcuserstate
-
 # 桌面版构建产物
 desktop/native/target/
 desktop/dist/

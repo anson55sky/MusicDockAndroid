@@ -5,7 +5,6 @@
 ## 扫描范围
 
 - 安卓：`PlaybackService.kt`、`MainActivity.kt`、`LocalApiServer.kt`、`LocalSongs.kt`、`player.js`
-- iOS：`Player.swift`、`MusicDock.swift`、`Sources.swift`、`Library.swift`
 
 ## 发现并已修复的问题
 
@@ -16,19 +15,15 @@
 | 警告 | `PlaybackService.updateMetadata` | 快速切歌时多张封面异步回写，旧封面可能覆盖新封面 | 增加 `coverSeq` 序号，丢弃过期回调 |
 | 警告 | `PlaybackService.ensureForeground` | 首次重试 1000ms 起，叠加系统延迟可能超过 Android 12+ 的 5 秒前台窗口 | 改为 300ms 起指数退避（300/600/1200/2400ms） |
 | 警告 | `player.js` 暂停事件 | 切歌瞬间 `pause→play` 直接停前台服务，造成服务反复启停冲突 | 暂停延迟 400ms 再停，期间若恢复播放则取消 |
-| 警告 | `iOS Player.publish` | 进度回调里 `self.tab == 0` 才刷新，切到搜索/曲库页后锁屏进度冻结 | 去掉 tab 限制，每 0.4s 刷新 `MPNowPlayingInfoCenter` |
-| 建议 | `iOS Player.publish` | 锁屏缺封面 | 补 `MPMediaItemPropertyArtwork` |
 
 ## 剩余限制（非 bug）
 
-- 锁屏画面由系统绘制，安卓/iOS 都不允许 App 在锁屏上注册自定义「上下滑动」手势；已用锁屏媒体控件按钮 + 耳机线控实现锁屏切歌，App 内播放页支持上下滑动
+- 锁屏画面由系统绘制，安卓系统不允许 App 在锁屏上注册自定义「上下滑动」手势；已用锁屏媒体控件按钮 + 耳机线控实现锁屏切歌，App 内播放页支持上下滑动
 - 后台保活依赖厂商电池策略；部分国产 ROM 极深度冻结仍需用户把拾音加入电池白名单
-- 免费 Apple ID 签名 7 天过期，与播放逻辑无关
 
 ## 验证
 
 - 安卓：`./build-local.sh assembleDebug` 编译通过，零错误
-- iOS：`xcrun swiftc` 核心测试通过 + `xcodebuild` 模拟器构建成功
 - JS：`node --check player.js` 通过
 
 ## 二轮审查（真机反馈「点播放出第一个声音就没了」）
