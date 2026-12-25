@@ -104,6 +104,12 @@ MusicDockAndroid/
 
 ---
 
+## 2.2.2（拾音 ShiYin）更新
+
+- **修复部分安卓手机「打不开、点按钮没反应」**：部分系统 WebView 内核较旧的手机（不认 `dvh`、`?.`、`??=` 等新特性）此前会出现背景重复平铺成色带、按钮全部失效；新增旧内核兼容层 `compat.js`（补齐 `replaceChildren` / `ResizeObserver` / `AbortController` / `matchAll` 等接口），6 个前端脚本转译为 chrome58 可解析语法，样式表补齐 `vh`、圆球宽高、`inset`、`:is()`、`clamp()/min()` 回退；旧内核自动跳过 WebGL 改用静态渐变圆球背景
+- **桌面端同步**：macOS / Windows 桌面端同步同一份兼容前端
+- **异常可见**：若页面脚本仍出错，屏幕底部会显示红色错误条（含 WebView 版本），方便反馈排查
+
 ## 2.2.1（拾音 ShiYin）更新
 
 - **品牌独立**：更名「拾音 / SHIYIN」，安卓换用 AGNES 2.5flash 生成的液态球新图标，包名改为 `com.sky.shiyin`
@@ -149,7 +155,7 @@ macOS 已在本机编译出 DMG/ZIP；Windows 需在 Windows 电脑上执行一�
 
 | 产物 | 版本 | 大小 | 签名 |
 |---|---|---|---|
-| `ShiYin-2.2.1-debug.apk` | 2.2.1（versionCode 4） | 6.2 MB | debug（工程内 `debug.keystore`） |
+| `ShiYin-2.2.2-debug.apk` | 2.2.2（versionCode 5） | 6.0 MB | debug（工程内 `debug.keystore`） |
 
 ```bash
 ./build-local.sh assembleDebug      # 或 assembleRelease

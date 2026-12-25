@@ -1,8 +1,37 @@
-/* 拾音前端：原生 JS，无构建步骤。所有用户数据都走 textContent，避免 XSS。 */
-
+var __defProp = Object.defineProperty;
+var __defProps = Object.defineProperties;
+var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+var __objRest = (source, exclude) => {
+  var target = {};
+  for (var prop in source)
+    if (__hasOwnProp.call(source, prop) && exclude.indexOf(prop) < 0)
+      target[prop] = source[prop];
+  if (source != null && __getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(source)) {
+      if (exclude.indexOf(prop) < 0 && __propIsEnum.call(source, prop))
+        target[prop] = source[prop];
+    }
+  return target;
+};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const ACTIVE_STATES = new Set(["queued", "resolving", "downloading", "tagging"]);
+const ACTIVE_STATES = /* @__PURE__ */ new Set(["queued", "resolving", "downloading", "tagging"]);
 const SUGGESTIONS = ["晴天 周杰伦", "五月天 温柔", "久石让 summer", "lofi"];
 const SOURCE_WEIGHT = {
   netease: 9,
@@ -15,22 +44,27 @@ const SOURCE_WEIGHT = {
   jamendo: 4,
   fma: 4,
   internetarchive: 3,
-  "5sing": 2,
+  "5sing": 2
 };
 const LOW_PRIORITY_WORDS = ["伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐"];
-
 const state = {
   view: "now",
   // 「在文件夹中显示」打开的是系统文件管理器，文案跟着平台走
   isWindows: /windows/i.test(navigator.userAgent || ""),
   isMac: /macintosh|mac os/i.test(navigator.userAgent || ""),
   sources: [],
-  enabled: new Set(),
-  results: new Map(),
+  enabled: /* @__PURE__ */ new Set(),
+  results: /* @__PURE__ */ new Map(),
   order: [],
-  unplayable: new Set((() => { try { return JSON.parse(localStorage.getItem("shiyin.unplayable") || "[]"); } catch { return []; } })()),
+  unplayable: new Set((() => {
+    try {
+      return JSON.parse(localStorage.getItem("shiyin.unplayable") || "[]");
+    } catch (e) {
+      return [];
+    }
+  })()),
   hideUnplayable: localStorage.getItem("shiyin.hideUnplayable") !== "0",
-  selected: new Set(),
+  selected: /* @__PURE__ */ new Set(),
   quality: "lossless",
   search: {
     active: false,
@@ -38,40 +72,41 @@ const state = {
     keyword: "",
     total: 0,
     expected: 0,
-    status: {},
+    status: {}
   },
   queue: { active: [], recent: [] },
   library: [],
   localSongs: [],
   localFilter: "",
   localLoaded: false,
-  localUnplayable: new Set((() => { try { return JSON.parse(localStorage.getItem("shiyin.localUnplayable") || "[]"); } catch { return []; } })()),
+  localUnplayable: new Set((() => {
+    try {
+      return JSON.parse(localStorage.getItem("shiyin.localUnplayable") || "[]");
+    } catch (e) {
+      return [];
+    }
+  })()),
   settings: null,
   playing: null,
   searchSource: null,
   libraryFilter: "",
-  animatedRows: new Set(),
-  lyrics: { lines: [], active: -1, token: 0 },
+  animatedRows: /* @__PURE__ */ new Set(),
+  lyrics: { lines: [], active: -1, token: 0 }
 };
-
 let blankTemplate = null;
-
-/* ---------- 小工具 ---------- */
-
 function icon(name, cls = "") {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   if (cls) svg.setAttribute("class", cls);
   svg.setAttribute("aria-hidden", "true");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `#i-${name}`);
+  use.setAttribute("href", "#i-".concat(name));
   svg.append(use);
   return svg;
 }
-
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) continue;
+    if (value === void 0 || value === null || value === false) continue;
     if (key === "class") node.className = value;
     else if (key === "text") node.textContent = value;
     else if (key === "html") node.innerHTML = value;
@@ -84,24 +119,18 @@ function el(tag, props = {}, ...children) {
     else node.setAttribute(key, value);
   }
   for (const child of children) {
-    if (child === null || child === undefined || child === false) continue;
+    if (child === null || child === void 0 || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;
 }
-
 function normalizeMatch(text) {
-  return String(text || "")
-    .toLowerCase()
-    .replace(/[\s\-_·.,，。!！?？()（）\[\]【】'"]+/g, "");
+  return String(text || "").toLowerCase().replace(/[\s\-_·.,，。!！?？()（）\[\]【】'"]+/g, "");
 }
-
 function sortResults() {
+  var _a, _b;
   const target = normalizeMatch(state.search.keyword);
-  const tokens = state.search.keyword
-    .split(/\s+/)
-    .map(normalizeMatch)
-    .filter(Boolean);
+  const tokens = state.search.keyword.split(/\s+/).map(normalizeMatch).filter(Boolean);
   const score = (track) => {
     const title = normalizeMatch(track.title);
     const haystack = title + normalizeMatch(track.artist_text);
@@ -109,63 +138,49 @@ function sortResults() {
     const titleHits = tokens.filter((token) => title.includes(token)).length;
     const exact = title === target ? 1 : 0;
     const penalty = LOW_PRIORITY_WORDS.some((word) => title.includes(word)) ? 1 : 0;
-    return (
-      (SOURCE_WEIGHT[track.source] || 3) * 100 +
-      exact * 25 -
-      penalty * 18 +
-      (tokens.length && matched === tokens.length ? 10 : 0) +
-      titleHits * 4 +
-      matched * 2 +
-      (track.lossless ? 3 : 0)
-    );
+    return (SOURCE_WEIGHT[track.source] || 3) * 100 + exact * 25 - penalty * 18 + (tokens.length && matched === tokens.length ? 10 : 0) + titleHits * 4 + matched * 2 + (track.lossless ? 3 : 0);
   };
-  const scores = state.search.scores ??= new Map();
+  const scores = (_b = (_a = state.search).scores) != null ? _b : _a.scores = /* @__PURE__ */ new Map();
   for (const uid of state.order) {
     if (!scores.has(uid)) scores.set(uid, score(state.results.get(uid)));
   }
   state.order.sort((a, b) => scores.get(b) - scores.get(a));
 }
-
 function fmtDuration(seconds) {
   const total = Math.max(0, Math.floor(Number(seconds) || 0));
   const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
+  const m = Math.floor(total % 3600 / 60);
   const s = total % 60;
-  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  return h ? "".concat(h, ":").concat(String(m).padStart(2, "0"), ":").concat(String(s).padStart(2, "0")) : "".concat(m, ":").concat(String(s).padStart(2, "0"));
 }
-
 function fmtBytes(bytes) {
   const value = Number(bytes) || 0;
-  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`;
-  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)} MB`;
-  if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
-  return `${value} B`;
+  if (value >= 1024 ** 3) return "".concat((value / 1024 ** 3).toFixed(2), " GB");
+  if (value >= 1024 ** 2) return "".concat((value / 1024 ** 2).toFixed(1), " MB");
+  if (value >= 1024) return "".concat((value / 1024).toFixed(0), " KB");
+  return "".concat(value, " B");
 }
-
 function fmtSpeed(bytesPerSecond) {
   const value = Number(bytesPerSecond) || 0;
   if (value <= 0) return "";
-  return `${(value / 1024 / 1024).toFixed(1)} MB/s`;
+  return "".concat((value / 1024 / 1024).toFixed(1), " MB/s");
 }
-
 function sourceMeta(key) {
   return state.sources.find((item) => item.key === key) || {
     key,
     name: key,
     short: key,
-    accent: "#8d9187",
+    accent: "#8d9187"
   };
 }
-
 function safeColor(value) {
   return /^#[0-9a-f]{3,8}$/i.test(value || "") ? value : "#8d9187";
 }
-
 function toast(title, message = "", kind = "info", timeout = 4200) {
   const container = $("#toasts");
   const node = el(
     "div",
-    { class: `toast ${kind === "error" ? "is-error" : kind === "success" ? "is-success" : ""}` },
+    { class: "toast ".concat(kind === "error" ? "is-error" : kind === "success" ? "is-success" : "") },
     el("div", {}, el("strong", { text: title }), message ? el("p", { text: message }) : null)
   );
   node.onclick = () => node.remove();
@@ -178,25 +193,24 @@ function toast(title, message = "", kind = "info", timeout = 4200) {
     setTimeout(() => node.remove(), 220);
   }, timeout);
 }
-
 async function api(path, options = {}) {
-  const { timeout = 60000, ...rest } = options;
+  const _a = options, { timeout = 6e4 } = _a, rest = __objRest(_a, ["timeout"]);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(path, {
-      headers: { "Content-Type": "application/json", ...(rest.headers || {}) },
-      ...rest,
-      signal: rest.signal || controller.signal,
-    });
+    const response = await fetch(path, __spreadProps(__spreadValues({
+      headers: __spreadValues({ "Content-Type": "application/json" }, rest.headers || {})
+    }, rest), {
+      signal: rest.signal || controller.signal
+    }));
     let payload = {};
     try {
       payload = await response.json();
-    } catch {
+    } catch (e) {
       payload = {};
     }
     if (!response.ok) {
-      const detail = typeof payload.detail === "string" ? payload.detail : `请求失败（${response.status}）`;
+      const detail = typeof payload.detail === "string" ? payload.detail : "请求失败（".concat(response.status, "）");
       throw new Error(detail);
     }
     return payload;
@@ -207,13 +221,10 @@ async function api(path, options = {}) {
     clearTimeout(timer);
   }
 }
-
-/* ---------- 启动 ---------- */
-
 async function init() {
   blankTemplate = $("#blankState").cloneNode(true);
   bindGlobalEvents();
-  document.addEventListener("click", event => {
+  document.addEventListener("click", (event) => {
     if (!event.target.closest(".source-board")) $(".source-board").open = false;
   });
   buildSuggestions();
@@ -233,7 +244,6 @@ async function init() {
     runSearch(initialQuery);
   }
 }
-
 function bindGlobalEvents() {
   $$("[data-view]").forEach((node) => {
     node.addEventListener("click", (event) => {
@@ -241,7 +251,6 @@ function bindGlobalEvents() {
       switchView(node.dataset.view);
     });
   });
-
   $("#searchForm").addEventListener("submit", (event) => {
     event.preventDefault();
     const keyword = $("#searchInput").value.trim();
@@ -251,18 +260,15 @@ function bindGlobalEvents() {
     }
     runSearch(keyword);
   });
-
   $("#qualitySelect").addEventListener("change", (event) => {
     state.quality = event.target.value;
     localStorage.setItem("musicdock.quality", state.quality);
   });
-
   $("#sourceFilter").addEventListener("click", (event) => {
     const chip = event.target.closest("[data-source]");
     if (!chip) return;
     toggleSource(chip.dataset.source);
   });
-
   $("#results").addEventListener("click", (event) => {
     const suggestion = event.target.closest("[data-q]");
     if (suggestion) {
@@ -273,13 +279,12 @@ function bindGlobalEvents() {
     const action = event.target.closest("[data-act]");
     if (action) {
       const row = action.closest("[data-uid]");
-      const track = state.results.get(row?.dataset.uid);
+      const track = state.results.get(row == null ? void 0 : row.dataset.uid);
       if (!track) return;
       if (action.dataset.act === "preview") playTrack(track);
       if (action.dataset.act === "download") enqueueTracks([track]);
     }
   });
-
   $("#results").addEventListener("change", (event) => {
     if (event.target.id === "selectAll") {
       const checked = event.target.checked;
@@ -300,13 +305,11 @@ function bindGlobalEvents() {
       updateSelectionBar();
     }
   });
-
   $("#clearSelection").addEventListener("click", () => {
     state.selected.clear();
     renderResults();
     updateSelectionBar();
   });
-
   $("#downloadSelected").addEventListener("click", () => {
     const tracks = [...state.selected].map((uid) => state.results.get(uid)).filter(Boolean);
     if (!tracks.length) return;
@@ -315,7 +318,6 @@ function bindGlobalEvents() {
     renderResults();
     updateSelectionBar();
   });
-
   $("#queueBtn").addEventListener("click", openQueue);
   $("#closeQueue").addEventListener("click", closeQueue);
   $("#overlay").addEventListener("click", closeQueue);
@@ -323,7 +325,6 @@ function bindGlobalEvents() {
   $("#folderBtn").addEventListener("click", openMusicFolder);
   $("#libraryFolderBtn").addEventListener("click", openMusicFolder);
   $("#openFolderBtn").addEventListener("click", openMusicFolder);
-
   $("#hideUnplayableBtn").addEventListener("click", () => {
     state.hideUnplayable = !state.hideUnplayable;
     localStorage.setItem("shiyin.hideUnplayable", state.hideUnplayable ? "1" : "0");
@@ -332,22 +333,20 @@ function bindGlobalEvents() {
     updateSearchMeta();
   });
   $("#hideUnplayableBtn").textContent = state.hideUnplayable ? "已隐藏无法试听" : "显示全部";
-
   $("#libraryFilter").addEventListener("input", (event) => {
     state.libraryFilter = event.target.value.trim();
     renderLibrary();
   });
-
   $("#localFilter").addEventListener("input", (event) => {
     state.localFilter = event.target.value.trim();
     renderLocal();
   });
   $("#scanLocalBtn").addEventListener("click", () => loadLocalSongs(true));
   $("#pickFolderBtn").addEventListener("click", async () => {
-    if (window.ShiYinNative?.pickFolder) {
+    var _a, _b;
+    if ((_a = window.ShiYinNative) == null ? void 0 : _a.pickFolder) {
       window.ShiYinNative.pickFolder();
-    } else if (window.musicDock?.pickFolder) {
-      // 桌面端：原生目录选择器，选完后持久化并重新扫描
+    } else if ((_b = window.musicDock) == null ? void 0 : _b.pickFolder) {
       const path = await window.musicDock.pickFolder();
       if (path) {
         await api("api/local/folders", { method: "POST", body: JSON.stringify({ path }) });
@@ -363,17 +362,14 @@ function bindGlobalEvents() {
   });
   $("#localList").addEventListener("click", handleLocalAction);
   window.onShiyinFolderPicked = () => loadLocalSongs(true);
-
   $("#settingsForm").addEventListener("submit", saveSettings);
   $("#checkUpdateBtn").addEventListener("click", () => checkUpdate(true));
   $("#libraryList").addEventListener("click", handleLibraryAction);
-
   $("#playlistBtn").addEventListener("click", openPlaylistModal);
   $("#modalClose").addEventListener("click", closeModal);
   $("#modalLayer").addEventListener("click", (event) => {
     if (event.target.id === "modalLayer") closeModal();
   });
-
   $("#playerToggle").addEventListener("click", togglePlayback);
   $("#playerClose").addEventListener("click", closePlayer);
   $("#playerLyrics").addEventListener("click", toggleLyrics);
@@ -390,7 +386,8 @@ function bindGlobalEvents() {
     document.body.classList.remove("is-playing");
   });
   document.addEventListener("keydown", (event) => {
-    const tag = document.activeElement?.tagName;
+    var _a;
+    const tag = (_a = document.activeElement) == null ? void 0 : _a.tagName;
     const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     if (event.key === "/" && !typing) {
       event.preventDefault();
@@ -407,10 +404,8 @@ function bindGlobalEvents() {
       togglePlayback();
     }
   });
-
   window.addEventListener("hashchange", routeFromHash);
 }
-
 function buildSuggestions() {
   const container = $("#suggestions");
   container.replaceChildren();
@@ -418,9 +413,6 @@ function buildSuggestions() {
     container.append(el("button", { type: "button", dataset: { q: keyword }, text: keyword }));
   }
 }
-
-/* ---------- 数据加载 ---------- */
-
 async function loadSources() {
   try {
     const payload = await api("api/sources");
@@ -428,16 +420,15 @@ async function loadSources() {
     let saved = null;
     try {
       saved = JSON.parse(localStorage.getItem("musicdock.sources") || "null");
-    } catch {
+    } catch (e) {
       saved = null;
     }
     const valid = new Set(state.sources.map((source) => source.key));
     const initial = Array.isArray(saved) ? saved.filter((key) => valid.has(key)) : null;
-    // 新版本新增的音源（浏览器里从没见过）自动并入默认选择，用户自己关掉的保持关闭
     let known = null;
     try {
       known = JSON.parse(localStorage.getItem("musicdock.sources.known") || "null");
-    } catch {
+    } catch (e) {
       known = null;
     }
     let merged = initial;
@@ -462,7 +453,6 @@ async function loadSources() {
     toast("音源列表加载失败", error.message, "error");
   }
 }
-
 async function loadSettings() {
   try {
     const settings = await api("api/settings");
@@ -474,26 +464,19 @@ async function loadSettings() {
     state.quality = quality || settings.quality_pref || "lossless";
     $("#qualitySelect").value = state.quality;
     $("#defaultQuality").value = settings.quality_pref || "lossless";
-    $("#versionText").textContent = `v${settings.version}`;
+    $("#versionText").textContent = "v".concat(settings.version);
   } catch (error) {
     toast("设置加载失败", error.message, "error");
   }
 }
-
 async function refreshLibraryStats() {
   try {
     const payload = await api("api/library?limit=1");
     const stats = payload.stats || { count: 0, size: 0 };
-    $("#libraryStats").textContent = stats.count
-      ? `${stats.count} 首 · ${fmtBytes(stats.size)}${state.settings ? ` · ${state.settings.save_dir}` : ""}`
-      : "还没有下载记录。";
-  } catch {
-    /* 统计失败不打扰 */
+    $("#libraryStats").textContent = stats.count ? "".concat(stats.count, " 首 · ").concat(fmtBytes(stats.size)).concat(state.settings ? " · ".concat(state.settings.save_dir) : "") : "还没有下载记录。";
+  } catch (e) {
   }
 }
-
-/* ---------- 音源状态 ---------- */
-
 function renderSourceFilter() {
   const container = $("#sourceFilter");
   container.replaceChildren();
@@ -503,19 +486,19 @@ function renderSourceFilter() {
       "button",
       {
         type: "button",
-        class: `chip ${on ? "is-on" : "is-off"}`,
+        class: "chip ".concat(on ? "is-on" : "is-off"),
         dataset: { source: source.key },
         title: source.note,
-        "aria-pressed": on ? "true" : "false",
+        "aria-pressed": on ? "true" : "false"
       },
-      el("span", { class: "dot", style: `--c:${safeColor(source.accent)}` }),
+      el("span", { class: "dot", style: "--c:".concat(safeColor(source.accent)) }),
       source.short
     );
     container.append(chip);
   }
 }
-
 function renderSourceBoard() {
+  var _a;
   const board = $("#sourceBoard");
   board.replaceChildren();
   for (const source of state.sources) {
@@ -530,7 +513,7 @@ function renderSourceBoard() {
       label = status.error ? "失败" : "搜索中";
     } else if (status.done) {
       uiState = status.error ? "error" : "ok";
-      label = status.error ? "失败" : `${status.count ?? 0} 首`;
+      label = status.error ? "失败" : "".concat((_a = status.count) != null ? _a : 0, " 首");
     }
     board.append(
       el(
@@ -544,15 +527,17 @@ function renderSourceBoard() {
   }
   const enabled = state.sources.filter((source) => state.enabled.has(source.key));
   if (state.search.active) {
-    const done = enabled.filter((source) => state.search.status[source.key]?.done).length;
-    $("#sourceSummary").textContent = `${done}/${enabled.length} 已返回`;
+    const done = enabled.filter((source) => {
+      var _a2;
+      return (_a2 = state.search.status[source.key]) == null ? void 0 : _a2.done;
+    }).length;
+    $("#sourceSummary").textContent = "".concat(done, "/").concat(enabled.length, " 已返回");
   } else if (state.search.done) {
-    $("#sourceSummary").textContent = `${state.search.total} 首`;
+    $("#sourceSummary").textContent = "".concat(state.search.total, " 首");
   } else {
-    $("#sourceSummary").textContent = `${enabled.length} / ${state.sources.length} 启用`;
+    $("#sourceSummary").textContent = "".concat(enabled.length, " / ").concat(state.sources.length, " 启用");
   }
 }
-
 function renderSourceNotes() {
   const list = $("#sourceNotes");
   list.replaceChildren();
@@ -561,14 +546,13 @@ function renderSourceNotes() {
       el(
         "li",
         {},
-        el("span", { class: "dot", style: `--c:${safeColor(source.accent)}` }),
+        el("span", { class: "dot", style: "--c:".concat(safeColor(source.accent)) }),
         el("span", { class: "name", text: source.name }),
         el("span", { text: source.note || (source.supports_lossless ? "支持无损" : "公开音源") })
       )
     );
   }
 }
-
 function toggleSource(key) {
   if (state.enabled.has(key)) {
     if (state.enabled.size === 1) {
@@ -583,50 +567,55 @@ function toggleSource(key) {
   renderSourceFilter();
   renderSourceBoard();
 }
-
-/* ---------- 搜索 ---------- */
-
 function visibleResults() {
-  return state.order.map((uid) => state.results.get(uid)).filter(Boolean)
-    .filter(item => !state.hideUnplayable || !state.unplayable.has(item.uid));
+  return state.order.map((uid) => state.results.get(uid)).filter(Boolean).filter((item) => !state.hideUnplayable || !state.unplayable.has(item.uid));
 }
-
 function markUnplayable(uid) {
   if (!uid) return;
   state.unplayable.add(uid);
   if (state.unplayable.size > 500) {
     state.unplayable = new Set([...state.unplayable].slice(-500));
   }
-  try { localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable])); } catch {}
+  try {
+    localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable]));
+  } catch (e) {
+  }
   if (state.view === "search") renderResults();
 }
-
 let preflightToken = 0;
 async function preflightResults() {
   const token = ++preflightToken;
-  const uids = state.order.slice(0, 20).filter(uid => !state.unplayable.has(uid));
+  const uids = state.order.slice(0, 20).filter((uid) => !state.unplayable.has(uid));
   if (!uids.length) return;
   try {
     const payload = await api("api/preview-check", {
-      method: "POST", body: JSON.stringify({ uids }),
+      method: "POST",
+      body: JSON.stringify({ uids })
     });
     if (token !== preflightToken) return;
     const map = payload.results || {};
     let hidden = 0;
     for (const [uid, ok] of Object.entries(map)) {
-      if (ok === false && !state.unplayable.has(uid)) { state.unplayable.add(uid); hidden++; }
+      if (ok === false && !state.unplayable.has(uid)) {
+        state.unplayable.add(uid);
+        hidden++;
+      }
     }
     if (hidden) {
-      try { localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable].slice(-500))); } catch {}
+      try {
+        localStorage.setItem("shiyin.unplayable", JSON.stringify([...state.unplayable].slice(-500)));
+      } catch (e) {
+      }
       if (state.view === "search") renderResults();
       updateSearchMeta();
     }
-  } catch {}
+  } catch (e) {
+  }
 }
-
 function runSearch(keyword) {
+  var _a;
   saveSearchHistory(keyword);
-  state.searchSource?.close();
+  (_a = state.searchSource) == null ? void 0 : _a.close();
   document.body.classList.add("has-search");
   const url = new URL(location.href);
   url.searchParams.set("q", keyword);
@@ -637,7 +626,7 @@ function runSearch(keyword) {
     keyword,
     total: 0,
     expected: state.enabled.size,
-    status: {},
+    status: {}
   };
   resultsWindow.clear();
   state.results.clear();
@@ -652,20 +641,19 @@ function runSearch(keyword) {
   renderSourceBoard();
   renderResults();
   updateSearchMeta();
-
   const keys = [...state.enabled].join(",");
   const source = new EventSource(
-    `api/search/stream?q=${encodeURIComponent(keyword)}&sources=${encodeURIComponent(keys)}&limit=12`
+    "api/search/stream?q=".concat(encodeURIComponent(keyword), "&sources=").concat(encodeURIComponent(keys), "&limit=12")
   );
   state.searchSource = source;
   let received = false;
-
   source.onmessage = (event) => {
+    var _a2;
     if (source !== state.searchSource) return;
     let payload;
     try {
       payload = JSON.parse(event.data);
-    } catch {
+    } catch (e) {
       return;
     }
     if (payload.type === "start") {
@@ -681,9 +669,9 @@ function runSearch(keyword) {
         done: true,
         count: payload.count,
         error: payload.error,
-        ms: payload.ms,
+        ms: payload.ms
       };
-      if (payload.tracks?.length) {
+      if ((_a2 = payload.tracks) == null ? void 0 : _a2.length) {
         for (const track of payload.tracks) {
           if (!state.results.has(track.uid)) {
             state.results.set(track.uid, track);
@@ -706,7 +694,6 @@ function runSearch(keyword) {
       finishSearch(payload.message);
     }
   };
-
   source.onerror = () => {
     if (!state.search.active || source !== state.searchSource) return;
     source.close();
@@ -714,13 +701,12 @@ function runSearch(keyword) {
     else finishSearch("连接中断，已收到部分结果");
   };
 }
-
 async function fallbackSearch(keyword) {
   const owner = state.search;
   try {
     const keys = [...state.enabled].join(",");
     const payload = await api(
-      `api/search?q=${encodeURIComponent(keyword)}&sources=${encodeURIComponent(keys)}&limit=12`
+      "api/search?q=".concat(encodeURIComponent(keyword), "&sources=").concat(encodeURIComponent(keys), "&limit=12")
     );
     if (owner !== state.search) return;
     for (const [key, result] of Object.entries(payload.results)) {
@@ -739,11 +725,11 @@ async function fallbackSearch(keyword) {
     if (owner === state.search) finishSearch(error.message);
   }
 }
-
 function finishSearch(message = "") {
+  var _a;
   state.search.active = false;
   state.search.done = true;
-  state.searchSource?.close();
+  (_a = state.searchSource) == null ? void 0 : _a.close();
   state.searchSource = null;
   document.body.classList.remove("is-searching");
   $("#searchBtn").disabled = false;
@@ -756,7 +742,6 @@ function finishSearch(message = "") {
     toast("没有找到结果", "换个关键词，或者少开几个音源再试。", "error");
   }
 }
-
 function updateSearchMeta(message = "") {
   const meta = $("#searchMeta");
   meta.replaceChildren();
@@ -765,43 +750,40 @@ function updateSearchMeta(message = "") {
     meta.append(el("span", { class: "spinner" }));
     const done = Object.values(state.search.status).filter((item) => item.done).length;
     meta.append(
-      el("span", { class: "meta-strong", text: `正在搜索「${state.search.keyword}」` }),
-      el("span", { text: `已收到 ${state.search.total} 首 · ${done}/${enabledCount} 个音源返回` })
+      el("span", { class: "meta-strong", text: "正在搜索「".concat(state.search.keyword, "」") }),
+      el("span", { text: "已收到 ".concat(state.search.total, " 首 · ").concat(done, "/").concat(enabledCount, " 个音源返回") })
     );
     return;
   }
   if (state.search.done) {
     const failed = Object.entries(state.search.status).filter(([, value]) => value.error);
     meta.append(
-      el("span", { class: "meta-strong", text: `「${state.search.keyword}」` }),
-      el("span", { text: `${state.search.total} 首` })
+      el("span", { class: "meta-strong", text: "「".concat(state.search.keyword, "」") }),
+      el("span", { text: "".concat(state.search.total, " 首") })
     );
     if (failed.length) {
       meta.append(
         el("span", {
-          text: `${failed.length} 个音源失败`,
-          title: failed.map(([key, value]) => `${sourceMeta(key).name}: ${value.error}`).join("\n"),
+          text: "".concat(failed.length, " 个音源失败"),
+          title: failed.map(([key, value]) => "".concat(sourceMeta(key).name, ": ").concat(value.error)).join("\n")
         })
       );
     }
     if (state.hideUnplayable && state.unplayable.size) {
-      const hidden = state.order.filter(uid => state.unplayable.has(uid)).length;
-      if (hidden) meta.append(el("span", { text: `已隐藏 ${hidden} 首无法试听` }));
+      const hidden = state.order.filter((uid) => state.unplayable.has(uid)).length;
+      if (hidden) meta.append(el("span", { text: "已隐藏 ".concat(hidden, " 首无法试听") }));
     }
     if (message) meta.append(el("span", { text: message }));
   }
 }
-
-/* ---------- 结果渲染 ---------- */
-
 const resultsWindow = new SongRows("#results", 69, trackRow, (row, track) => {
+  var _a;
   const checked = state.selected.has(track.uid);
   row.classList.toggle("is-selected", checked);
-  row.classList.toggle("is-playing", state.playing?.uid === track.uid);
+  row.classList.toggle("is-playing", ((_a = state.playing) == null ? void 0 : _a.uid) === track.uid);
   const box = row.querySelector(".row-check");
   if (box.checked !== checked) box.checked = checked;
 });
-
 function syncSelectAll() {
   const box = $("#selectAll");
   if (box) {
@@ -809,7 +791,6 @@ function syncSelectAll() {
     box.indeterminate = state.selected.size > 0 && !box.checked;
   }
 }
-
 function renderResults() {
   const container = $("#results");
   if (state.view !== "search") {
@@ -821,12 +802,10 @@ function renderResults() {
     "is-empty",
     !state.order.length && !state.search.active && !state.search.done
   );
-
   if (state.search.active && !state.order.length) {
     for (let i = 0; i < 5; i += 1) container.append(skeletonRow(i));
     return;
   }
-
   if (!state.order.length) {
     if (state.search.done) {
       container.append(emptyResults());
@@ -835,11 +814,9 @@ function renderResults() {
     }
     return;
   }
-
   resultsWindow.show(visibleResults(), resultHead);
   syncSelectAll();
 }
-
 function resultHead() {
   const allSelected = visibleResults().every((track) => state.selected.has(track.uid));
   return el(
@@ -852,7 +829,7 @@ function resultHead() {
         type: "checkbox",
         id: "selectAll",
         checked: allSelected,
-        "aria-label": "全选当前结果",
+        "aria-label": "全选当前结果"
       })
     ),
     el("span", { text: "歌曲" }),
@@ -863,19 +840,18 @@ function resultHead() {
     el("span", { text: "操作", style: "text-align:right" })
   );
 }
-
 function trackRow(track, index = 0) {
+  var _a;
   const meta = sourceMeta(track.source);
   const selected = state.selected.has(track.uid);
-  const playing = state.playing?.uid === track.uid;
+  const playing = ((_a = state.playing) == null ? void 0 : _a.uid) === track.uid;
   const isNew = !state.animatedRows.has(track.uid);
   if (isNew) state.animatedRows.add(track.uid);
   const row = el("div", {
-    class: `track-row${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}${isNew ? " row-enter" : ""}`,
+    class: "track-row".concat(selected ? " is-selected" : "").concat(playing ? " is-playing" : "").concat(isNew ? " row-enter" : ""),
     dataset: { uid: track.uid },
-    style: `--i:${Math.min(index, 12)}`,
+    style: "--i:".concat(Math.min(index, 12))
   });
-
   row.append(
     el(
       "label",
@@ -884,7 +860,7 @@ function trackRow(track, index = 0) {
         type: "checkbox",
         class: "row-check",
         checked: selected,
-        "aria-label": `选择 ${track.title}`,
+        "aria-label": "选择 ".concat(track.title)
       })
     ),
     el(
@@ -904,8 +880,8 @@ function trackRow(track, index = 0) {
       "div",
       { class: "col-quality" },
       el("span", {
-        class: `badge q-${track.max_quality}`,
-        text: track.max_quality === "flac" ? "无损" : track.max_quality_label,
+        class: "badge q-".concat(track.max_quality),
+        text: track.max_quality === "flac" ? "无损" : track.max_quality_label
       })
     ),
     el(
@@ -914,7 +890,7 @@ function trackRow(track, index = 0) {
       el(
         "span",
         { class: "source-pill" },
-        el("span", { class: "dot", style: `--c:${safeColor(meta.accent)}` }),
+        el("span", { class: "dot", style: "--c:".concat(safeColor(meta.accent)) }),
         meta.short
       )
     ),
@@ -928,7 +904,7 @@ function trackRow(track, index = 0) {
           class: "row-btn",
           dataset: { act: "preview" },
           title: "试听",
-          "aria-label": `试听 ${track.title}`,
+          "aria-label": "试听 ".concat(track.title)
         },
         icon("play")
       ),
@@ -939,7 +915,7 @@ function trackRow(track, index = 0) {
           class: "row-btn is-accent",
           dataset: { act: "download" },
           title: "下载",
-          "aria-label": `下载 ${track.title}`,
+          "aria-label": "下载 ".concat(track.title)
         },
         icon("download")
       )
@@ -947,7 +923,6 @@ function trackRow(track, index = 0) {
   );
   return row;
 }
-
 function skeletonRow(index) {
   return el(
     "div",
@@ -966,7 +941,6 @@ function skeletonRow(index) {
     el("span")
   );
 }
-
 function emptyResults() {
   return el(
     "div",
@@ -974,8 +948,8 @@ function emptyResults() {
     el(
       "div",
       { class: "blank-art", "aria-hidden": "true" },
-      ...[28, 54, 42, 72, 46, 62, 34, 58, 40, 68, 44, 60].map((height) =>
-        el("span", { style: `--h:${height}%` })
+      ...[28, 54, 42, 72, 46, 62, 34, 58, 40, 68, 44, 60].map(
+        (height) => el("span", { style: "--h:".concat(height, "%") })
       )
     ),
     el("h2", { text: "没有找到" }),
@@ -983,13 +957,12 @@ function emptyResults() {
     el(
       "div",
       { class: "suggestions" },
-      ...SUGGESTIONS.slice(0, 3).map((keyword) =>
-        el("button", { type: "button", dataset: { q: keyword }, text: keyword })
+      ...SUGGESTIONS.slice(0, 3).map(
+        (keyword) => el("button", { type: "button", dataset: { q: keyword }, text: keyword })
       )
     )
   );
 }
-
 function coverNode(track, className) {
   if (track.cover_url && /^https?:\/\//i.test(track.cover_url)) {
     const image = el("img", {
@@ -997,7 +970,7 @@ function coverNode(track, className) {
       src: track.cover_url,
       alt: "",
       loading: "lazy",
-      referrerpolicy: "no-referrer",
+      referrerpolicy: "no-referrer"
     });
     image.addEventListener("error", () => {
       image.replaceWith(fallbackCover(className));
@@ -1006,11 +979,9 @@ function coverNode(track, className) {
   }
   return fallbackCover(className);
 }
-
 function fallbackCover(className) {
-  return el("div", { class: `${className} cover-fallback` }, icon("music"));
+  return el("div", { class: "".concat(className, " cover-fallback") }, icon("music"));
 }
-
 function updateSelectionBar() {
   syncSelectAll();
   const bar = $("#selectionBar");
@@ -1018,9 +989,6 @@ function updateSelectionBar() {
   bar.hidden = count === 0;
   $("#selectionCount").textContent = String(count);
 }
-
-/* ---------- 下载 ---------- */
-
 async function enqueueTracks(tracks) {
   if (!tracks.length) return;
   try {
@@ -1028,12 +996,12 @@ async function enqueueTracks(tracks) {
       method: "POST",
       body: JSON.stringify({
         items: tracks.map((track) => ({ uid: track.uid })),
-        quality: state.quality,
-      }),
+        quality: state.quality
+      })
     });
     toast(
-      `已加入队列`,
-      `${payload.count} 首 · ${state.quality === "lossless" ? "无损优先" : state.quality === "standard" ? "标准音质" : "最高音质"}`,
+      "已加入队列",
+      "".concat(payload.count, " 首 · ").concat(state.quality === "lossless" ? "无损优先" : state.quality === "standard" ? "标准音质" : "最高音质"),
       "success"
     );
     openQueue();
@@ -1041,14 +1009,13 @@ async function enqueueTracks(tracks) {
     toast("加入队列失败", error.message, "error");
   }
 }
-
 function connectEvents() {
   const events = new EventSource("api/events");
   events.onmessage = (event) => {
     let payload;
     try {
       payload = JSON.parse(event.data);
-    } catch {
+    } catch (e) {
       return;
     }
     if (payload.type === "snapshot") {
@@ -1060,17 +1027,14 @@ function connectEvents() {
       applyJob(payload.job);
       return;
     }
-    // 文件入库后再更新曲库，每首只请求一次。
     if (payload.type === "library") {
       if (state.view === "library") loadLibrary();
       else refreshLibraryStats();
     }
   };
 }
-
 function applyJob(job) {
-  // 进度推送只触碰该任务的文字和进度条，避免一批下载时反复生成整张列表。
-  const index = state.queue.active.findIndex(item => item.id === job.id);
+  const index = state.queue.active.findIndex((item) => item.id === job.id);
   if (index >= 0 && ACTIVE_STATES.has(job.status)) {
     state.queue.active[index] = job;
     const row = $("#queueActive").children[index];
@@ -1091,27 +1055,20 @@ function applyJob(job) {
     state.queue.recent.unshift(job);
     state.queue.recent = state.queue.recent.slice(0, 30);
     if (!wasDone && job.status === "done") {
-      toast("下载完成", `${job.track.title} · ${job.quality_label}`, "success", 2600);
+      toast("下载完成", "".concat(job.track.title, " · ").concat(job.quality_label), "success", 2600);
     }
     if (!wasDone && job.status === "failed") {
-      toast("下载失败", `${job.track.title}：${job.error}`, "error", 6200);
+      toast("下载失败", "".concat(job.track.title, "：").concat(job.error), "error", 6200);
     }
   }
   renderQueue();
 }
-
 function updateQueueCount() {
   const activeCount = state.queue.active.length;
   $("#queueCount").hidden = activeCount === 0;
   $("#queueCount").textContent = String(activeCount);
-  $("#queueSummary").textContent = activeCount
-    ? `${activeCount} 个任务进行中`
-    : state.queue.recent.length
-      ? "队列空闲"
-      : "还没有任务";
-
+  $("#queueSummary").textContent = activeCount ? "".concat(activeCount, " 个任务进行中") : state.queue.recent.length ? "队列空闲" : "还没有任务";
 }
-
 function renderQueue() {
   updateQueueCount();
   const activeContainer = $("#queueActive");
@@ -1126,75 +1083,61 @@ function renderQueue() {
     for (const job of state.queue.active) fragment.append(queueItem(job, true));
     activeContainer.append(fragment);
   }
-
   if (!state.queue.recent.length) {
     recentContainer.append(el("p", { class: "queue-empty", text: "还没有完成的任务。" }));
   } else {
     for (const job of state.queue.recent.slice(0, 8)) recentContainer.append(queueItem(job, false));
   }
 }
-
 function updateJobRow(row, job, active) {
   const percent = Math.max(0, Math.min(100, Number(job.percent) || 0));
-  const subtitle = active
-    ? job.status === "downloading"
-      ? `${fmtBytes(job.bytes_done)} / ${fmtBytes(job.bytes_total)} · ${fmtSpeed(job.speed) || "连接中"}`
-      : job.status_text
-    : job.status === "done"
-      ? `${job.quality_label || ""} · ${fmtBytes(job.bytes_done)}`
-      : job.error || job.status_text;
-
-  row.querySelector(".q-sub").textContent = `${job.track.artist_text} · ${subtitle}`;
+  const subtitle = active ? job.status === "downloading" ? "".concat(fmtBytes(job.bytes_done), " / ").concat(fmtBytes(job.bytes_total), " · ").concat(fmtSpeed(job.speed) || "连接中") : job.status_text : job.status === "done" ? "".concat(job.quality_label || "", " · ").concat(fmtBytes(job.bytes_done)) : job.error || job.status_text;
+  row.querySelector(".q-sub").textContent = "".concat(job.track.artist_text, " · ").concat(subtitle);
   if (active) {
     row.querySelector(".q-progress span").style.width = percent + "%";
     row.querySelector(".q-meta span:first-child").textContent = job.status === "downloading" ? percent.toFixed(1) + "%" : job.status_text;
     row.querySelector(".q-meta span:last-child").textContent = job.note || job.quality_label || "";
   }
 }
-
 function queueItem(job, active) {
   const item = el(
     "div",
-    { class: "queue-item", dataset:{job:job.id} },
+    { class: "queue-item", dataset: { job: job.id } },
     coverNode(job.track, "cover"),
     el(
       "div",
       { style: "min-width:0" },
       el("div", { class: "q-title", text: job.track.title, title: job.track.title }),
       el("div", { class: "q-sub" }),
-      active
-        ? el("div", {},
-            el("div", { class: "q-progress" }, el("span")),
-            el("div", { class: "q-meta" }, el("span"), el("span"))
-          )
-        : null
+      active ? el(
+        "div",
+        {},
+        el("div", { class: "q-progress" }, el("span")),
+        el("div", { class: "q-meta" }, el("span"), el("span"))
+      ) : null
     ),
-    active
-      ? el(
-          "button",
-          {
-            type: "button",
-            class: "icon-btn q-cancel",
-            title: "取消",
-            "aria-label": "取消下载",
-            onclick: () => cancelJob(job.id),
-          },
-          icon("close")
-        )
-      : el("span", { title: job.path || "", style: "align-self:center;color:var(--faint);font-size:10px;text-align:right" }, job.status === "done" ? "完成" : "失败")
+    active ? el(
+      "button",
+      {
+        type: "button",
+        class: "icon-btn q-cancel",
+        title: "取消",
+        "aria-label": "取消下载",
+        onclick: () => cancelJob(job.id)
+      },
+      icon("close")
+    ) : el("span", { title: job.path || "", style: "align-self:center;color:var(--faint);font-size:10px;text-align:right" }, job.status === "done" ? "完成" : "失败")
   );
   updateJobRow(item, job, active);
   return item;
 }
-
 async function cancelJob(jobId) {
   try {
-    await api(`api/downloads/${jobId}`, { method: "DELETE" });
+    await api("api/downloads/".concat(jobId), { method: "DELETE" });
   } catch (error) {
     toast("取消失败", error.message, "error");
   }
 }
-
 function openQueue() {
   $("#queueDrawer").classList.add("is-open");
   $("#queueDrawer").setAttribute("aria-hidden", "false");
@@ -1202,7 +1145,6 @@ function openQueue() {
   document.body.classList.add("drawer-open");
   renderQueue();
 }
-
 function closeQueue() {
   $("#queueDrawer").classList.remove("is-open");
   $("#queueDrawer").setAttribute("aria-hidden", "true");
@@ -1210,11 +1152,9 @@ function closeQueue() {
   document.body.classList.remove("drawer-open");
   renderQueue();
 }
-
 async function openMusicFolder() {
-  // 安卓端：不再跳系统文件管理器（那里点歌会用系统播放器），
-  // 直接进拾音自己的「本地」页，用内置播放器 + 循环/随机模式播放。
-  if (window.ShiYinNative?.pickFolder) {
+  var _a;
+  if ((_a = window.ShiYinNative) == null ? void 0 : _a.pickFolder) {
     switchView("local");
     return;
   }
@@ -1224,23 +1164,18 @@ async function openMusicFolder() {
     toast("无法打开目录", error.message, "error");
   }
 }
-
-/* ---------- 曲库 ---------- */
-
 const libraryWindow = new SongRows("#libraryList", 69, libraryRow);
 let indexedSongs = null, searchTexts = [];
 let libraryRequest = 0;
-
 function filteredLibrary() {
   const keyword = state.libraryFilter.toLowerCase();
   if (!keyword) return state.library;
   if (indexedSongs !== state.library) {
     indexedSongs = state.library;
-    searchTexts = indexedSongs.map(item => [item.title,item.artist_text,item.album || ""].join(" ").toLowerCase());
+    searchTexts = indexedSongs.map((item) => [item.title, item.artist_text, item.album || ""].join(" ").toLowerCase());
   }
-  return indexedSongs.filter((_,i) => searchTexts[i].includes(keyword));
+  return indexedSongs.filter((_, i) => searchTexts[i].includes(keyword));
 }
-
 async function loadLibrary() {
   const request = ++libraryRequest;
   const container = $("#libraryList");
@@ -1254,17 +1189,14 @@ async function loadLibrary() {
     if (state.view !== "library" || request !== libraryRequest) return;
     state.library = payload.items;
     const stats = payload.stats || { count: 0, size: 0 };
-    $("#libraryStats").textContent = stats.count
-      ? `${stats.count} 首 · ${fmtBytes(stats.size)}${state.settings ? ` · ${state.settings.save_dir}` : ""}`
-      : "还没有下载记录。";
+    $("#libraryStats").textContent = stats.count ? "".concat(stats.count, " 首 · ").concat(fmtBytes(stats.size)).concat(state.settings ? " · ".concat(state.settings.save_dir) : "") : "还没有下载记录。";
     renderLibrary();
   } catch (error) {
     if (state.view !== "library" || request !== libraryRequest) return;
     libraryWindow.clear();
-    container.replaceChildren(el("p", { class: "queue-empty", text: `曲库加载失败：${error.message}` }));
+    container.replaceChildren(el("p", { class: "queue-empty", text: "曲库加载失败：".concat(error.message) }));
   }
 }
-
 function renderLibrary() {
   const container = $("#libraryList");
   const items = filteredLibrary();
@@ -1276,22 +1208,20 @@ function renderLibrary() {
         { class: "library-empty" },
         el("h2", { text: state.library.length ? "没有匹配的曲目" : "曲库还是空的" }),
         el("p", {
-          text: state.library.length ? "换个筛选词试试。" : "去搜索页找一首歌，下载后会出现在这里。",
+          text: state.library.length ? "换个筛选词试试。" : "去搜索页找一首歌，下载后会出现在这里。"
         }),
-        state.library.length
-          ? null
-          : el(
-              "button",
-              { class: "btn btn-primary", type: "button", onclick: () => switchView("search") },
-              "去搜索"
-            )
+        state.library.length ? null : el(
+          "button",
+          { class: "btn btn-primary", type: "button", onclick: () => switchView("search") },
+          "去搜索"
+        )
       )
     );
     return;
   }
-
-  libraryWindow.show(items, () =>
-    el(
+  libraryWindow.show(
+    items,
+    () => el(
       "div",
       { class: "lib-head" },
       el("span", { text: "歌曲" }),
@@ -1302,9 +1232,7 @@ function renderLibrary() {
       el("span", { text: "操作", style: "text-align:right" })
     )
   );
-
 }
-
 function libraryRow(item) {
   const meta = sourceMeta(item.source);
   const row = el("div", { class: "lib-row", dataset: { id: String(item.id) } });
@@ -1329,8 +1257,8 @@ function libraryRow(item) {
       "div",
       {},
       el("span", {
-        class: `badge q-${item.quality || "unknown"}`,
-        text: item.quality === "flac" ? "无损" : item.quality === "320k" ? "320K" : item.quality === "128k" ? "128K" : "未知",
+        class: "badge q-".concat(item.quality || "unknown"),
+        text: item.quality === "flac" ? "无损" : item.quality === "320k" ? "320K" : item.quality === "128k" ? "128K" : "未知"
       })
     ),
     el(
@@ -1339,7 +1267,7 @@ function libraryRow(item) {
       el(
         "span",
         { class: "source-pill" },
-        el("span", { class: "dot", style: `--c:${safeColor(meta.accent)}` }),
+        el("span", { class: "dot", style: "--c:".concat(safeColor(meta.accent)) }),
         meta.short
       )
     ),
@@ -1372,21 +1300,19 @@ function libraryRow(item) {
   );
   return row;
 }
-
 function coverFilename(header, fallback) {
   if (!header) return fallback;
   const utf8 = header.match(/filename\*=UTF-8''([^;]+)/i);
   if (utf8) {
     try {
       return decodeURIComponent(utf8[1]);
-    } catch {
+    } catch (e) {
       return fallback;
     }
   }
   const plain = header.match(/filename="?([^";]+)"?/i);
   return plain ? plain[1] : fallback;
 }
-
 async function handleLibraryAction(event) {
   const button = event.target.closest("[data-lib]");
   if (!button) return;
@@ -1399,12 +1325,13 @@ async function handleLibraryAction(event) {
   }
   if (button.dataset.lib === "cover") {
     try {
-      const response = await fetch(`api/library/${id}/cover`);
+      const response = await fetch("api/library/".concat(id, "/cover"));
       if (!response.ok) {
         let detail = "这首没有可用封面";
         try {
           detail = (await response.json()).detail || detail;
-        } catch {}
+        } catch (e) {
+        }
         throw new Error(detail);
       }
       const blob = await response.blob();
@@ -1413,7 +1340,7 @@ async function handleLibraryAction(event) {
       link.href = objectUrl;
       link.download = coverFilename(
         response.headers.get("Content-Disposition"),
-        `${item.artist_text} - ${item.title}.jpg`
+        "".concat(item.artist_text, " - ").concat(item.title, ".jpg")
       );
       document.body.append(link);
       link.click();
@@ -1427,7 +1354,7 @@ async function handleLibraryAction(event) {
   }
   if (button.dataset.lib === "reveal") {
     try {
-      await api(`api/library/${id}/reveal`, { method: "POST", body: "{}" });
+      await api("api/library/".concat(id, "/reveal"), { method: "POST", body: "{}" });
     } catch (error) {
       toast("无法定位文件", error.message, "error");
     }
@@ -1436,19 +1363,17 @@ async function handleLibraryAction(event) {
   if (button.dataset.lib === "delete") {
     const ok = await confirmDialog(
       "删除这首？",
-      `会同时删除本地文件「${item.title}」。这个操作不能撤销。`
+      "会同时删除本地文件「".concat(item.title, "」。这个操作不能撤销。")
     );
     if (!ok) return;
-    // Windows 上正在播放的文件被播放器占着，直接删会失败；
-    // 先关掉播放器把文件句柄放掉，等一小会儿再发删除请求。
     if (state.playing && state.playing.kind === "library" && state.playing.id === id) {
       closePlayer();
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     try {
-      await api(`api/library/${id}?delete_file=true`, { method: "DELETE" });
+      await api("api/library/".concat(id, "?delete_file=true"), { method: "DELETE" });
       state.library = state.library.filter((entry) => entry.id !== id);
-      deck.list = deck.list.filter(track => track.kind !== "library" || track.id !== id);
+      deck.list = deck.list.filter((track) => track.kind !== "library" || track.id !== id);
       if (state.playing) deck.index = deck.list.indexOf(state.playing);
       renderLibrary();
       refreshLibraryStats();
@@ -1458,9 +1383,6 @@ async function handleLibraryAction(event) {
     }
   }
 }
-
-/* ---------- 歌词（顶部单行，可拖动） ---------- */
-
 function clampLyricsPosition() {
   const node = $("#lyricsFloat");
   if (node.hidden || !node.style.left) return;
@@ -1472,50 +1394,44 @@ function clampLyricsPosition() {
     Math.max(0, parseFloat(node.style.top) || 0),
     Math.max(0, window.innerHeight - node.offsetHeight)
   );
-  node.style.left = `${left}px`;
-  node.style.top = `${top}px`;
+  node.style.left = "".concat(left, "px");
+  node.style.top = "".concat(top, "px");
 }
-
 function initLyricsDrag() {
   const node = $("#lyricsFloat");
   try {
     const saved = JSON.parse(localStorage.getItem(LYRICS_POS_KEY) || "null");
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
       node.style.transform = "none";
-      node.style.left = `${saved.left}px`;
-      node.style.top = `${saved.top}px`;
+      node.style.left = "".concat(saved.left, "px");
+      node.style.top = "".concat(saved.top, "px");
       clampLyricsPosition();
     }
-  } catch {
-    /* 位置记录坏了就用默认的顶部居中 */
+  } catch (e) {
   }
-
   let dragging = false;
   let startX = 0;
   let startY = 0;
   let originLeft = 0;
   let originTop = 0;
-
   node.addEventListener("pointerdown", (event) => {
-    if (event.button !== undefined && event.button !== 0) return;
+    if (event.button !== void 0 && event.button !== 0) return;
     const rect = node.getBoundingClientRect();
     dragging = true;
     node.classList.add("is-dragging");
     node.style.transform = "none";
-    node.style.left = `${rect.left}px`;
-    node.style.top = `${rect.top}px`;
+    node.style.left = "".concat(rect.left, "px");
+    node.style.top = "".concat(rect.top, "px");
     originLeft = rect.left;
     originTop = rect.top;
     startX = event.clientX;
     startY = event.clientY;
     try {
       node.setPointerCapture(event.pointerId);
-    } catch {
-      /* 某些浏览器拿不到指针捕获，不影响拖动 */
+    } catch (e) {
     }
     event.preventDefault();
   });
-
   node.addEventListener("pointermove", (event) => {
     if (!dragging) return;
     const left = Math.min(
@@ -1526,24 +1442,22 @@ function initLyricsDrag() {
       Math.max(0, originTop + event.clientY - startY),
       Math.max(0, window.innerHeight - node.offsetHeight)
     );
-    node.style.left = `${left}px`;
-    node.style.top = `${top}px`;
+    node.style.left = "".concat(left, "px");
+    node.style.top = "".concat(top, "px");
   });
-
   const finish = (event) => {
     if (!dragging) return;
     dragging = false;
     node.classList.remove("is-dragging");
     try {
       node.releasePointerCapture(event.pointerId);
-    } catch {
-      /* 指针已经释放 */
+    } catch (e) {
     }
     localStorage.setItem(
       LYRICS_POS_KEY,
       JSON.stringify({
         left: Math.round(parseFloat(node.style.left) || 0),
-        top: Math.round(parseFloat(node.style.top) || 0),
+        top: Math.round(parseFloat(node.style.top) || 0)
       })
     );
   };
@@ -1551,9 +1465,6 @@ function initLyricsDrag() {
   node.addEventListener("pointercancel", finish);
   window.addEventListener("resize", clampLyricsPosition);
 }
-
-/* ---------- 设置 ---------- */
-
 async function saveSettings(event) {
   event.preventDefault();
   try {
@@ -1563,10 +1474,10 @@ async function saveSettings(event) {
         save_dir: $("#saveDir").value.trim(),
         concurrency: Number($("#concurrency").value),
         mirror_enabled: $("#mirrorToggle").checked,
-        quality_pref: $("#defaultQuality").value,
-      }),
+        quality_pref: $("#defaultQuality").value
+      })
     });
-    state.settings = { ...(state.settings || {}), ...payload };
+    state.settings = __spreadValues(__spreadValues({}, state.settings || {}), payload);
     $("#qualitySelect").value = $("#defaultQuality").value;
     state.quality = $("#defaultQuality").value;
     localStorage.setItem("musicdock.quality", state.quality);
@@ -1576,9 +1487,6 @@ async function saveSettings(event) {
     toast("保存失败", error.message, "error");
   }
 }
-
-/* ---------- 歌单 ---------- */
-
 function openPlaylistModal() {
   const form = el(
     "form",
@@ -1588,14 +1496,13 @@ function openPlaylistModal() {
       id: "playlistUrl",
       placeholder: "粘贴网易云 / 酷我 / QQ 音乐歌单链接",
       autocomplete: "off",
-      spellcheck: "false",
+      spellcheck: "false"
     }),
     el("button", { class: "btn btn-primary", type: "submit" }, "解析")
   );
   const status = el("p", { class: "fine", text: "支持 music.163.com、kuwo.cn、y.qq.com 的公开歌单。" });
   const result = el("div");
   let requestId = 0;
-
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const url = $("#playlistUrl").value.trim();
@@ -1607,21 +1514,22 @@ function openPlaylistModal() {
     try {
       const payload = await api("api/playlist", {
         method: "POST",
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url })
       });
       if (current !== requestId || !form.isConnected || $("#modalLayer").hidden) return;
-      status.textContent = `${payload.title} · ${payload.count} 首`;
+      status.textContent = "".concat(payload.title, " · ").concat(payload.count, " 首");
       renderPlaylistResult(result, payload, status);
     } catch (error) {
       if (current !== requestId) return;
-      status.textContent = `解析失败：${error.message}`;
+      status.textContent = "解析失败：".concat(error.message);
     }
   });
-
   openModal({ title: "导入歌单", body: el("div", {}, form, status, result) });
-  setTimeout(() => $("#playlistUrl")?.focus(), 50);
+  setTimeout(() => {
+    var _a;
+    return (_a = $("#playlistUrl")) == null ? void 0 : _a.focus();
+  }, 50);
 }
-
 function renderPlaylistResult(container, payload, status) {
   if (!payload.tracks.length) {
     container.append(el("p", { class: "fine", text: "这个歌单没有可下载的曲目。" }));
@@ -1631,7 +1539,7 @@ function renderPlaylistResult(container, payload, status) {
   const head = el(
     "div",
     { class: "playlist-result-head" },
-    el("span", { text: `${payload.count} 首` }),
+    el("span", { text: "".concat(payload.count, " 首") }),
     el(
       "label",
       { class: "check", style: "gap:8px;color:var(--muted)" },
@@ -1645,8 +1553,8 @@ function renderPlaylistResult(container, payload, status) {
           $$(".pl-check", container).forEach((input) => {
             input.checked = event.target.checked;
           });
-          $("#modalDownload").textContent = `下载 ${selected.size} 首`;
-        },
+          $("#modalDownload").textContent = "下载 ".concat(selected.size, " 首");
+        }
       }),
       "全选"
     )
@@ -1657,12 +1565,12 @@ function renderPlaylistResult(container, payload, status) {
       type: "checkbox",
       class: "pl-check",
       checked: true,
-      "aria-label": `选择 ${track.title}`,
+      "aria-label": "选择 ".concat(track.title),
       onchange: (event) => {
         if (event.target.checked) selected.add(track.uid);
         else selected.delete(track.uid);
-        $("#modalDownload").textContent = `下载 ${selected.size} 首`;
-      },
+        $("#modalDownload").textContent = "下载 ".concat(selected.size, " 首");
+      }
     });
     list.append(
       el(
@@ -1674,20 +1582,22 @@ function renderPlaylistResult(container, payload, status) {
       )
     );
   }
-
   container.replaceChildren(head, list);
   const foot = $("#modalFoot");
   foot.replaceChildren(
     el("button", { class: "btn btn-ghost", type: "button", onclick: () => {
-      const tracks = payload.tracks.filter(track => selected.has(track.uid));
-      if (!tracks.length) { status.textContent = "至少选一首。"; return; }
+      const tracks = payload.tracks.filter((track) => selected.has(track.uid));
+      if (!tracks.length) {
+        status.textContent = "至少选一首。";
+        return;
+      }
       closeModal();
-      startList(tracks.map(track => ({...track, kind: "preview"})));
+      startList(tracks.map((track) => __spreadProps(__spreadValues({}, track), { kind: "preview" })));
     } }, icon("play"), "播放所选"),
     el(
       "button",
       { class: "btn btn-primary", id: "modalDownload", type: "button" },
-      `下载 ${selected.size} 首`,
+      "下载 ".concat(selected.size, " 首"),
       el("span", { style: "display:none" })
     )
   );
@@ -1701,21 +1611,17 @@ function renderPlaylistResult(container, payload, status) {
     closeModal();
   });
 }
-
-/* ---------- 通用弹窗 ---------- */
-
 function openModal({ title, body, footer = null, onClose = null }) {
   $("#modalTitle").textContent = title;
   $("#modalBody").replaceChildren(body);
   const foot = $("#modalFoot");
   foot.replaceChildren();
-  if (footer) foot.append(...(Array.isArray(footer) ? footer : [footer]));
+  if (footer) foot.append(...Array.isArray(footer) ? footer : [footer]);
   $("#modalLayer").hidden = false;
   document.body.classList.add("modal-open");
   $("#modalLayer").dataset.onClose = "";
   state.modalOnClose = onClose;
 }
-
 function closeModal() {
   $("#modalLayer").hidden = true;
   document.body.classList.remove("modal-open");
@@ -1725,7 +1631,6 @@ function closeModal() {
   $("#modalFoot").replaceChildren();
   if (typeof callback === "function") callback();
 }
-
 function confirmDialog(title, message, confirmLabel = "确认删除") {
   return new Promise((resolve) => {
     let settled = false;
@@ -1740,83 +1645,88 @@ function confirmDialog(title, message, confirmLabel = "确认删除") {
       body: el("p", { style: "margin:0;color:var(--text-2);font-size:13px;line-height:1.8", text: message }),
       footer: [
         el("button", { class: "btn btn-ghost", type: "button", onclick: () => finish(false) }, "取消"),
-        el("button", { class: "btn btn-danger", type: "button", onclick: () => finish(true) }, confirmLabel),
+        el("button", { class: "btn btn-danger", type: "button", onclick: () => finish(true) }, confirmLabel)
       ],
-      onClose: () => finish(false),
+      onClose: () => finish(false)
     });
   });
 }
-
-/* ---------- 本地歌曲（设备扫描 + 自选目录） ---------- */
-
 function filteredLocal() {
   const kw = state.localFilter.toLowerCase();
-  return state.localSongs.filter(item =>
-    !state.localUnplayable.has(item.id) &&
-    (!kw || [item.title, item.artist_text, item.album, item.origin].join(" ").toLowerCase().includes(kw))
+  return state.localSongs.filter(
+    (item) => !state.localUnplayable.has(item.id) && (!kw || [item.title, item.artist_text, item.album, item.origin].join(" ").toLowerCase().includes(kw))
   );
 }
-
 function markLocalUnplayable(id) {
   if (!id) return;
   state.localUnplayable.add(id);
-  try { localStorage.setItem("shiyin.localUnplayable", JSON.stringify([...state.localUnplayable].slice(-1000))); } catch {}
+  try {
+    localStorage.setItem("shiyin.localUnplayable", JSON.stringify([...state.localUnplayable].slice(-1e3)));
+  } catch (e) {
+  }
   if (state.view === "local") renderLocal();
 }
-
 function localRow(item) {
   const row = el("div", { class: "lib-row", dataset: { lid: item.id } });
   row.append(
-    el("div", { class: "track-main" },
+    el(
+      "div",
+      { class: "track-main" },
       coverNode({}, "cover"),
-      el("div", { class: "track-text" },
+      el(
+        "div",
+        { class: "track-text" },
         el("span", { class: "t-title", text: item.title, title: item.title }),
-        el("span", { class: "t-artist" },
+        el(
+          "span",
+          { class: "t-artist" },
           item.artist_text ? item.artist_text + " · " : "",
           el("span", { class: "lib-origin", text: item.origin || "本地" })
         )
       )
     ),
     el("div", { class: "lib-size", text: fmtBytes(item.size || 0) }),
-    el("div", { class: "row-actions" },
+    el(
+      "div",
+      { class: "row-actions" },
       el("button", { type: "button", class: "row-btn", dataset: { local: "play", id: item.id }, title: "在拾音内播放", "aria-label": "播放" }, icon("play"))
     )
   );
   return row;
 }
-
 function renderLocal() {
+  var _a;
   const container = $("#localList");
   const list = filteredLocal();
   if (!list.length) {
-    const hint = state.localPermission === false
-      ? "没有读取音频的权限。点下方按钮授权，或点「选目录」指定文件夹。"
-      : "没有扫描到本地歌曲。点「扫描」重新读取，或点「选目录」指定文件夹。";
+    const hint = state.localPermission === false ? "没有读取音频的权限。点下方按钮授权，或点「选目录」指定文件夹。" : "没有扫描到本地歌曲。点「扫描」重新读取，或点「选目录」指定文件夹。";
     container.replaceChildren(
-      el("div", { class: "blank-state" },
+      el(
+        "div",
+        { class: "blank-state" },
         el("h2", { text: "没有扫描到本地歌曲" }),
         el("p", { text: hint }),
-        state.localPermission === false && window.ShiYinNative?.requestAudioPermission
-          ? el("button", {
-              type: "button", class: "btn btn-primary",
-              onclick: () => {
-                window.ShiYinNative.requestAudioPermission();
-                setTimeout(() => loadLocalSongs(true), 1500);
-              },
-            }, "授予读取音频权限")
-          : null
+        state.localPermission === false && ((_a = window.ShiYinNative) == null ? void 0 : _a.requestAudioPermission) ? el("button", {
+          type: "button",
+          class: "btn btn-primary",
+          onclick: () => {
+            window.ShiYinNative.requestAudioPermission();
+            setTimeout(() => loadLocalSongs(true), 1500);
+          }
+        }, "授予读取音频权限") : null
       )
     );
     return;
   }
   container.replaceChildren(...list.map(localRow));
 }
-
 let localPollTimer = null;
 function stopLocalPoll() {
-  if (localPollTimer) { clearInterval(localPollTimer); localPollTimer = null; }
+  if (localPollTimer) {
+    clearInterval(localPollTimer);
+    localPollTimer = null;
+  }
 }
-
 function showLocalProgress(stage, scanned, total, count) {
   const box = $("#localScanProgress");
   if (!box) return;
@@ -1825,42 +1735,42 @@ function showLocalProgress(stage, scanned, total, count) {
   const fill = el("div", { class: "scan-progress-fill" + (total > 0 ? " determined" : "") });
   if (total > 0) fill.style.width = Math.max(4, pct) + "%";
   box.replaceChildren(
-    el("div", { class: "scan-progress" },
+    el(
+      "div",
+      { class: "scan-progress" },
       el("span", { class: "scan-spinner" }),
-      el("div", { class: "scan-progress-info" },
+      el(
+        "div",
+        { class: "scan-progress-info" },
         el("strong", { text: stage || "正在扫描本地歌曲" }),
-        el("small", { text: total > 0
-          ? `已检查 ${scanned}/${total} · 已找到 ${count} 首`
-          : `已找到 ${count} 首，正在继续读取…` }),
+        el("small", { text: total > 0 ? "已检查 ".concat(scanned, "/").concat(total, " · 已找到 ").concat(count, " 首") : "已找到 ".concat(count, " 首，正在继续读取…") }),
         el("div", { class: "scan-progress-bar" }, fill)
       ),
       el("span", { class: "scan-pct", text: total > 0 ? pct + "%" : "" })
     )
   );
 }
-
 function hideLocalProgress() {
   const box = $("#localScanProgress");
   if (box) box.hidden = true;
 }
-
 function applyLocalPayload(payload) {
   state.localSongs = payload.items || [];
   state.localPermission = payload.permission !== false;
   const folders = payload.folders || [];
-  $("#localStats").textContent = `${state.localSongs.length} 首本地歌曲` +
-    (folders.length ? ` · 已选 ${folders.length} 个目录` : " · 点「选目录」可指定文件夹");
+  $("#localStats").textContent = "".concat(state.localSongs.length, " 首本地歌曲") + (folders.length ? " · 已选 ".concat(folders.length, " 个目录") : " · 点「选目录」可指定文件夹");
 }
-
 async function loadLocalSongs(force = false) {
-  // 已进入过「本地」页且后端结果新鲜时直接复用，不重复扫描
-  if (!force && state.localLoaded) { renderLocal(); return; }
+  if (!force && state.localLoaded) {
+    renderLocal();
+    return;
+  }
   stopLocalPoll();
   const container = $("#localList");
   container.replaceChildren(...Array.from({ length: 3 }, () => skeletonRow(0)));
   showLocalProgress("正在读取本地歌曲", 0, 0, state.localSongs.length);
   try {
-    const payload = await api("api/local" + (force ? "?refresh=1" : ""), { timeout: 15000 });
+    const payload = await api("api/local" + (force ? "?refresh=1" : ""), { timeout: 15e3 });
     applyLocalPayload(payload);
     if (!payload.scanning) {
       state.localLoaded = true;
@@ -1868,16 +1778,15 @@ async function loadLocalSongs(force = false) {
       renderLocal();
       return;
     }
-    // 后台扫描中：轮询进度，完成后自动刷新结果
     const p = payload.progress || {};
     showLocalProgress(p.stage || "正在扫描本地歌曲", p.scanned || 0, p.total || 0, state.localSongs.length);
     const started = Date.now();
     localPollTimer = setInterval(async () => {
       try {
-        const prog = await api("api/local/progress", { timeout: 8000 });
+        const prog = await api("api/local/progress", { timeout: 8e3 });
         if (prog.running) {
           showLocalProgress(prog.stage, prog.scanned || 0, prog.total || 0, prog.count || 0);
-          if (Date.now() - started > 30000) {
+          if (Date.now() - started > 3e4) {
             stopLocalPoll();
             hideLocalProgress();
             renderLocal();
@@ -1886,7 +1795,7 @@ async function loadLocalSongs(force = false) {
           return;
         }
         stopLocalPoll();
-        const final = await api("api/local", { timeout: 15000 });
+        const final = await api("api/local", { timeout: 15e3 });
         applyLocalPayload(final);
         state.localLoaded = true;
         hideLocalProgress();
@@ -1901,7 +1810,9 @@ async function loadLocalSongs(force = false) {
   } catch (error) {
     hideLocalProgress();
     container.replaceChildren(
-      el("div", { class: "blank-state" },
+      el(
+        "div",
+        { class: "blank-state" },
         el("h2", { text: "扫描失败" }),
         el("p", { text: error.message }),
         el("button", { type: "button", class: "btn btn-primary", onclick: () => loadLocalSongs(true) }, "重试")
@@ -1909,34 +1820,29 @@ async function loadLocalSongs(force = false) {
     );
   }
 }
-
 function handleLocalAction(event) {
   const button = event.target.closest("[data-local]");
   if (!button || button.dataset.local !== "play") return;
-  const item = state.localSongs.find(x => x.id === button.dataset.id);
+  const item = state.localSongs.find((x) => x.id === button.dataset.id);
   if (item) playLocalItem(item);
 }
-
-/* ---------- 搜索历史 ---------- */
-
 const SEARCH_HISTORY_KEY = "shiyin.searchHistory";
-
 function searchHistory() {
   try {
     const raw = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
-    return Array.isArray(raw) ? raw.filter(x => typeof x === "string").slice(0, 10) : [];
-  } catch { return []; }
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string").slice(0, 10) : [];
+  } catch (e) {
+    return [];
+  }
 }
-
 function saveSearchHistory(keyword) {
   const text = (keyword || "").trim();
   if (!text) return;
-  const list = searchHistory().filter(x => x !== text);
+  const list = searchHistory().filter((x) => x !== text);
   list.unshift(text);
   localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, 10)));
   renderSearchHistory();
 }
-
 function renderSearchHistory() {
   const box = $("#searchHistory");
   if (!box) return;
@@ -1945,82 +1851,89 @@ function renderSearchHistory() {
   if (!list.length) return;
   box.replaceChildren(
     el("span", { class: "history-label", text: "最近搜索" }),
-    ...list.map(word => el("button", { type: "button", text: word, onclick: () => runSearch(word) })),
+    ...list.map((word) => el("button", { type: "button", text: word, onclick: () => runSearch(word) })),
     el("button", {
-      type: "button", class: "history-clear", text: "清空",
-      onclick: () => { localStorage.removeItem(SEARCH_HISTORY_KEY); renderSearchHistory(); },
+      type: "button",
+      class: "history-clear",
+      text: "清空",
+      onclick: () => {
+        localStorage.removeItem(SEARCH_HISTORY_KEY);
+        renderSearchHistory();
+      }
     })
   );
 }
-
-/* ---------- APP 更新提醒 ---------- */
-
 async function checkUpdate(manual = false) {
   try {
     if (manual) {
       const btn = $("#checkUpdateBtn");
-      if (btn) { btn.disabled = true; btn.textContent = "检查中…"; }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "检查中…";
+      }
     }
     const info = await api("api/update" + (manual ? "?refresh=1" : ""));
     if (manual) {
       const btn = $("#checkUpdateBtn");
-      if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "检查更新";
+      }
     }
     if (!info || !info.has_update || !info.latest) {
-      if (manual) toast("已是最新版本", `当前 v${info?.current || "2.2.1"}`, "success");
+      if (manual) toast("已是最新版本", "当前 v".concat((info == null ? void 0 : info.current) || "2.2.2"), "success");
       return;
     }
     if (!manual && localStorage.getItem("shiyin.ignoredVersion") === info.latest) return;
-
-    const notes = (info.notes || "")
-      .split("\n")
-      .map(line => line.replace(/^#+\s*/, "").trim())
-      .filter(line => line && !line.startsWith("---") && !/^[-\s]+$/.test(line))
-      .slice(0, 8)
-      .join("\n");
-    const body = el("div", {},
-      el("p", { text: `当前版本 ${info.current}，发现新版本 ${info.latest}。建议更新以获得新功能与修复。` }),
-      notes ? el("pre", { class: "update-notes", text: notes }) : null,
+    const notes = (info.notes || "").split("\n").map((line) => line.replace(/^#+\s*/, "").trim()).filter((line) => line && !line.startsWith("---") && !/^[-\s]+$/.test(line)).slice(0, 8).join("\n");
+    const body = el(
+      "div",
+      {},
+      el("p", { text: "当前版本 ".concat(info.current, "，发现新版本 ").concat(info.latest, "。建议更新以获得新功能与修复。") }),
+      notes ? el("pre", { class: "update-notes", text: notes }) : null
     );
     openModal({
       title: "发现新版本",
       body,
       footer: [
         el("button", {
-          type: "button", class: "btn btn-ghost",
+          type: "button",
+          class: "btn btn-ghost",
           onclick: () => {
             localStorage.setItem("shiyin.ignoredVersion", info.latest);
             closeModal();
-          },
+          }
         }, "暂不更新"),
         el("button", {
-          type: "button", class: "btn btn-primary",
+          type: "button",
+          class: "btn btn-primary",
           onclick: () => {
             closeModal();
             window.open(info.url || "https://github.com/anson55sky/MusicDockAndroid/releases/latest", "_blank", "noopener,noreferrer");
-          },
-        }, "立即更新"),
+          }
+        }, "立即更新")
       ],
-      onClose: () => { localStorage.setItem("shiyin.ignoredVersion", info.latest); },
+      onClose: () => {
+        localStorage.setItem("shiyin.ignoredVersion", info.latest);
+      }
     });
-  } catch {
+  } catch (e) {
     if (manual) {
       const btn = $("#checkUpdateBtn");
-      if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "检查更新";
+      }
       toast("检查失败", "暂时无法连接更新服务器，请稍后再试。", "error");
     }
   }
 }
-
-/* ---------- 视图切换 ---------- */
-
 function switchView(view) {
   if (!["now", "search", "library", "local", "settings"].includes(view)) view = "search";
   if (view === "now" && !state.playing) startList([sampleTrack], 0, false);
   document.body.dataset.view = view;
   const previous = state.view;
   state.view = view;
-  // 不让隐藏页面的数百行 DOM、缩略图和事件监听器长期驻留。
   if (previous === "library" && view !== previous) {
     libraryRequest++;
     libraryWindow.clear();
@@ -2029,16 +1942,16 @@ function switchView(view) {
     searchTexts = [];
   }
   $$(".view").forEach((section) => {
-    section.hidden = section.id !== `view-${view}`;
+    section.hidden = section.id !== "view-".concat(view);
     if (section.hidden) section.classList.remove("view-enter");
   });
   if (view !== previous && (view === "search" || previous === "search")) renderResults();
-  const activeView = $(`#view-${view}`);
+  const activeView = $("#view-".concat(view));
   if (activeView && view !== previous) activeView.classList.add("view-enter");
   $$("button[data-view]").forEach((tab) => {
     tab.classList.toggle("is-active", tab.dataset.view === view);
   });
-  if (location.hash !== `#${view}`) {
+  if (location.hash !== "#".concat(view)) {
     const url = new URL(location.href);
     url.hash = view;
     history.replaceState(null, "", url);
@@ -2048,10 +1961,8 @@ function switchView(view) {
   if (view === "settings") loadSettings();
   window.scrollTo(0, 0);
 }
-
 function routeFromHash() {
   const view = location.hash.replace("#", "");
   switchView(["now", "search", "library", "local", "settings"].includes(view) ? view : location.search ? "search" : "now");
 }
-
 init();

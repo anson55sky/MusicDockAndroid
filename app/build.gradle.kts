@@ -11,8 +11,8 @@ android {
         applicationId = "com.sky.shiyin"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.2.1"
+        versionCode = 5
+        versionName = "2.2.2"
 
         // 本地服务端口。与原项目保持一致，前端代码里写死的相对路径才能直接工作。
         buildConfigField("int", "LOCAL_PORT", "8765")

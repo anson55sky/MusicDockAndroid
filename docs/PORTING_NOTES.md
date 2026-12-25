@@ -481,3 +481,16 @@ GRADLE_OPTS="-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=62015 \
 - `accounts.js` / `index.html` 文案同步：按钮「扫码登录」→「登录」/「微信 / 手机号登录」，
   弹窗标题「登录平台账号」，每个平台下方标注可用登录方式。
 - 说明：登录状态只保存在 WebView 的 CookieManager 里，搜索/下载/试听仍走公开接口，不依赖账号。
+
+## 十三、旧版 WebView 兼容（安卓 15 用户「打不开、点按钮没反应」）
+
+- 现象：顶部导航正常，但下方背景渐变纵向平铺成多条重复色带，所有按钮无响应。
+- 根因：该手机系统 WebView 内核较旧（Chromium < 80）。不支持 `100dvh` → body 高度塌缩、`background` 纵向平铺；不支持 `?.` / `??=` 语法 → 整份 `app.js` 解析失败、事件未绑定；同时缺 `aspect-ratio`、`:is()`、`inset`、`replaceChildren`。
+- 修复：
+  - 新增 `assets/web/compat.js`（ES5，最先加载）：用 `CSS.supports("height","100dvh")` 判定旧内核并设 `__shiyinLegacyWebView`；补齐 `replaceChildren` / `ResizeObserver` / `AbortController` / `String.matchAll` / `webkitAudioContext`；把脚本错误显示在屏幕底部便于用户截图反馈。
+  - 6 个业务脚本用 esbuild 转译到 `chrome58`（去掉 `?.` / `??` / `??=` / 可选 catch 绑定等），不打包、保持全局函数互相引用。
+  - 样式表补回退：`dvh` → 前置 `vh`、`.orb` 显式宽高、`inset` 前置四边、`:is()` 展开、`--edge` 与 `min()/clamp()` 加回退；旧内核跳过 WebGL（`liquid.js` 检测 `__shiyinLegacyWebView`），改用 CSS 静态渐变圆球背景。
+  - `desktop/web/` 同步同一份前端。
+- 后续改动前端脚本时，改完需重新转译（每个文件单独执行，不要打包）：
+  `esbuild <file> --target=chrome58 --charset=utf8 --allow-overwrite --outfile=<file>`，
+  再把 `app/src/main/assets/web/` 同步到 `desktop/web/`。
